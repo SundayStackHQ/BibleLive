@@ -81,7 +81,7 @@ the operator page.
 
 ## 7. The Lithuanian Bible
 
-The Lithuanian Bible (`ltb`) comes with the app from the release after 0.2.1. With 0.2.1, or
+The Lithuanian Bible (`ltb`) comes with the app from 0.2.2. With 0.2.1 or earlier, or
 for another translation, copy the `.sqlite` file into this folder (BibleLive creates it on
 the first start):
 

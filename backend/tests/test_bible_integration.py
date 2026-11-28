@@ -2,6 +2,8 @@
 imported temporary SQLite database (via core.import_bible.BibleImporter).
 """
 
+import sqlite3
+
 import pytest
 
 from core.bible_lookup import BibleLookup, clean_verse_text
@@ -51,6 +53,24 @@ def test_schema_migration_adds_missing_columns(tmp_path):
         assert importer.conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] == 1
     finally:
         importer.close()
+
+
+def test_readonly_lookup_opens_a_path_with_a_hash(bible_db, tmp_path):
+    """A raw "#" in a SQLite URI starts a fragment and drops ``mode=ro`` with the rest."""
+    import shutil
+
+    folder = tmp_path / "with#hash"
+    folder.mkdir()
+    copy = folder / "bible.sqlite"
+    shutil.copy(bible_db, copy)
+    bible = BibleLookup(str(copy), readonly=True)
+    try:
+        assert bible.validate_reference("John", 3, 16)
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            bible.conn.execute("DELETE FROM verses")
+    finally:
+        bible.close()
+    assert not (tmp_path / "with").exists()  # nothing opened or created at the cut-off path
 
 
 def test_bible_lookup(bible_db):
@@ -158,6 +178,15 @@ class TestCleanVerseText:
 
     def test_collapses_whitespace_left_by_removals(self):
         assert clean_verse_text("And God said   {saw}   the light") == "And God said saw the light"
+
+    def test_soft_hyphen_becomes_a_spaced_dash(self):
+        """LTB puts U+00AD where its dash belongs; a browser would hide it and join the words."""
+        assert (
+            clean_verse_text("Viešpats yra mano ganytojas­aš nestokosiu.")
+            == "Viešpats yra mano ganytojas – aš nestokosiu."
+        )
+        assert clean_verse_text("su jumis,­ sako Viešpats") == "su jumis, – sako Viešpats"
+        assert clean_verse_text("du metinius avinėlius­") == "du metinius avinėlius –"
 
     def test_handles_empty_text(self):
         assert clean_verse_text("") == ""

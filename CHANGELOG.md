@@ -12,7 +12,11 @@ launcher and written to every service log) and attaches it to a GitHub release,
 and `.github/workflows/macos-app.yml`, which attaches the Mac disk image and zip
 to the same release.
 
-## Unreleased
+## 0.2.2 (2026-11-28)
+
+Launcher checks before a service (speech models, GPU self-test, port, screens), an
+auto-clear timer, a console that works on phones and tablets, the Lithuanian Bible back
+in the installer, and its dashes back on screen.
 
 ### Launcher
 - **New operator token** in Advanced → Network replaces the network-mode token,
@@ -39,6 +43,9 @@ to the same release.
 - Console: **Copy logs** copies the lines shown, and a "Paused — jump to latest"
   button appears when the log is scrolled up. A failed copy now says so instead
   of "Copied". The console buttons fit on one row in Lithuanian too.
+- Windows: the launcher window gets its own free local port each time. Before,
+  when another program (or a second launcher) already used its fixed port, the
+  window could show that program's page instead of the launcher.
 
 ### Operator console
 - **Projector and OBS show only the verses on screen:** when a passage is longer
@@ -61,6 +68,12 @@ to the same release.
   double-click shows a row, so a finger double-tap no longer shows one by
   accident.
 
+### Display and OBS
+- **Lithuanian dashes are back:** the LTB text marks its dashes with an
+  invisible character, so words ran together on screen ("ganytojasaš" in Psalm
+  23:1). About 2,300 verses now show the dash: “Viešpats yra mano ganytojas –
+  aš nestokosiu.”
+
 ### Detection
 - Fixes for misreads from the 2026-11-22 service: a speaker correcting a
   numbered book ("antras karalius, antrą karalių knygą, šeštas skyrius") now
@@ -73,6 +86,8 @@ to the same release.
 - The Windows installer and the Mac app ship the Lithuanian Bible (`ltb`) again: a fresh
   install shows Lithuanian verse text without copying `bible_ltb.sqlite` in by hand. 0.2.1
   release builds left it out, so the server could not restore a saved `ltb` choice.
+- BibleLive installed under a folder whose name contains `#` now opens its Bibles
+  (read-only, as intended) instead of failing at startup.
 
 ## 0.2.1 (2026-11-22)
 

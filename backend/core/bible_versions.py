@@ -43,7 +43,7 @@ class _IncompleteScan(Exception):
 
 def _read_translation(path: Path) -> str | None:
     """The ``translation`` id stored in ``path``, or None if it is not a Bible DB."""
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     try:
         tables = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
