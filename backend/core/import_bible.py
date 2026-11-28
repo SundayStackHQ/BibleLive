@@ -560,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
     # read-only instead of connecting first.
     if output.exists() and not args.force:
         try:
-            probe = sqlite3.connect(f"file:{output}?mode=ro", uri=True)
+            probe = sqlite3.connect(f"{output.resolve().as_uri()}?mode=ro", uri=True)
             try:
                 metadata = dict(probe.execute("SELECT key, value FROM bible_metadata").fetchall())
             except sqlite3.OperationalError:

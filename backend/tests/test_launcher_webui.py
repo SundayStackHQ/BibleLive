@@ -1062,12 +1062,29 @@ def test_webview_main_checks_dev_url_and_registers_closing_handler(
     assert ("Ignoring BIBLELIVE_LAUNCHER_URL" in caplog.text) is not allowed
     assert (observed["width"], observed["height"], observed["min_size"]) == (1120, 600, (760, 480))
     assert observed["http_server"] is not webui._SERVE_FROM_FILE
+    # Its own free port, never pywebview's fixed 42001 that another program may hold.
+    if webui._SERVE_FROM_FILE:
+        assert observed["http_port"] is None
+    else:
+        assert isinstance(observed["http_port"], int) and observed["http_port"] != 42001
     # Its own profile under the launcher profiles folder, not a private-mode temp one.
     assert observed["private_mode"] is False
     assert Path(observed["storage_path"]).parent == webui.webview_profiles_root()
     assert observed["gui"] == ("edgechromium" if sys.platform == "win32" else None)
     assert isinstance(observed["js_api"], LauncherApi)
     assert api.start(api.init()["form"])["ok"] is False
+
+
+def test_free_loopback_port_is_not_one_held_by_another_program():
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+        held.bind(("127.0.0.1", 0))
+        held.listen()
+        port = webui._free_loopback_port()
+        assert port != held.getsockname()[1]
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.bind(("127.0.0.1", port))  # pywebview's server can take it
 
 
 def test_cli_falls_back_to_tk_when_page_missing(tmp_path, monkeypatch, caplog):

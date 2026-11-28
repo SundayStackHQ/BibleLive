@@ -24,6 +24,12 @@ _MARGINAL_NOTE = re.compile(r"[\[{][^{}\[\]]*:[^{}\[\]]*[\]}]")
 # guillemets to mark red-letter text.
 _PILCROW = re.compile(r"^[¶\s]+|[¶\s]+$")
 _RED_LETTER_MARKS = str.maketrans("", "", "‹›‹›«»")
+# The LTB source puts a soft hyphen (U+00AD) wherever its dash belongs, with no
+# spaces: "ganytojas<U+00AD>aš" is "ganytojas – aš" (Psalm 23:1). A browser hides a
+# soft hyphen inside a line, so the words would run together on screen. Every
+# one of the 2,346 LTB rows that has one uses it this way; no other Bible here
+# has any.
+_SOFT_HYPHEN_DASH = re.compile(r"\s*\u00ad+\s*")
 
 
 def clean_verse_text(text: str) -> str:
@@ -31,8 +37,9 @@ def clean_verse_text(text: str) -> str:
 
     Keeps translator-supplied words (``{was}`` -> ``was``), drops marginal notes
     (``{firmament: Heb. expansion}``), removes red-letter guillemets and
-    leading/trailing pilcrows, then collapses runs of whitespace. Unbalanced
-    braces are left alone rather than deleting surrounding text.
+    leading/trailing pilcrows, turns soft hyphens into a spaced en dash, then
+    collapses runs of whitespace. Unbalanced braces are left alone rather than
+    deleting surrounding text.
     """
     if not text:
         return ""
@@ -40,6 +47,7 @@ def clean_verse_text(text: str) -> str:
     cleaned = _SUPPLIED_WORD.sub(r"\1", cleaned)
     cleaned = cleaned.translate(_RED_LETTER_MARKS)
     cleaned = _PILCROW.sub("", cleaned)
+    cleaned = _SOFT_HYPHEN_DASH.sub(" \u2013 ", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -101,7 +109,8 @@ class BibleLookup:
 
         if self.readonly:
             # Open in read-only mode (requires file:// URI)
-            uri = f"file:{self.db_path}?mode=ro"
+            # as_uri() percent-encodes the path: a raw "#" or "?" would end it early.
+            uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
             self.conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
             logger.debug(f"Connected to database in read-only mode: {self.db_path}")
         else:

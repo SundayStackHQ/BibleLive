@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -1440,6 +1441,19 @@ _SMOKE_TIMEOUT_S = 60
 _SERVE_FROM_FILE = sys.platform == "darwin"
 
 
+def _free_loopback_port() -> int:
+    """A port on 127.0.0.1 that nothing is listening on right now.
+
+    Without one, pywebview serves the page on its fixed 42001 (outside private mode). If another
+    program (or a second launcher) holds that port, pywebview's server fails in its thread and
+    the window loads whatever that program serves, with the launcher's js_api bridge injected.
+    Each launch has its own browser profile, so a new origin per launch loses nothing.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
 def main(*, smoke: bool = False) -> int:
     logging.basicConfig(level=logging.WARNING)
     if smoke:
@@ -1534,6 +1548,7 @@ def main(*, smoke: bool = False) -> int:
             window.events.loaded += close_after_load
         webview.start(
             http_server=not _SERVE_FROM_FILE,
+            http_port=None if _SERVE_FROM_FILE else _free_loopback_port(),
             # This launch's own profile (see claim_webview_profile), not private mode's temp one.
             private_mode=False,
             storage_path=str(profile),

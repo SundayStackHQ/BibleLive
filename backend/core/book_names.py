@@ -38,7 +38,7 @@ def read_local_names(path: Path) -> dict[str, str]:
     skipped, so one bad row cannot put an empty label on the projector.
     """
     try:
-        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     except sqlite3.Error:
         return {}
     try:
