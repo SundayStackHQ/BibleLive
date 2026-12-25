@@ -8,7 +8,7 @@
     "context7@anthropic-plugin-directory": true,
     "superpowers@anthropic-plugin-directory": false,
     "code-simplifier@anthropic-plugin-directory": false,
-    "playwright@anthropic-plugin-directory": false
+    "playwright@anthropic-plugin-directory": true
   },
   "skillOverrides": {
     "claude-api": "off",
