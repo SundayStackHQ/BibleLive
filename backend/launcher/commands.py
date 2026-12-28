@@ -31,6 +31,7 @@ from .speech import (
     engine_models,
     file_sha256,
     hub_cache_dir,
+    resolve_gguf_device,
     resolve_speech_engine,
     speech_threads,
     whisper_model_arg,
@@ -437,7 +438,8 @@ def gpu_self_test_command(
             paths[name] = path
         threads = speech_threads()
         try:
-            transcribe = gguf_loader(engine, paths, device, threads)
+            gguf_device = resolve_gguf_device(settings.device)
+            transcribe = gguf_loader(engine, paths, gguf_device or device, threads)
             result = transcribe(_SILENCE_1S)
         except Exception as exc:
             print(f"SELFTEST FAIL: {type(exc).__name__}: {exc} ({tag})", file=out, flush=True)
@@ -445,7 +447,8 @@ def gpu_self_test_command(
         if getattr(result, "failed", False):
             print(f"SELFTEST FAIL: transcription raised ({tag})", file=out, flush=True)
             return EXIT_FAIL
-        print(f"SELFTEST OK: {tag} threads={threads}", file=out, flush=True)
+        where = f" gguf_device={gguf_device}" if gguf_device else ""
+        print(f"SELFTEST OK: {tag} threads={threads}{where}", file=out, flush=True)
 
     whisper_ready = whisper_cached(settings.model, models_dir)
     if engine == "whisper" and not whisper_ready:

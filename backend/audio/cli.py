@@ -69,6 +69,13 @@ def _stt_engine(value: str) -> str:
     return value
 
 
+def _gguf_device(value: str) -> str:
+    """Parse the GGUF models' device."""
+    if value not in ("cpu", "auto"):
+        raise argparse.ArgumentTypeError(f"expected cpu or auto, got {value!r}")
+    return value
+
+
 def _partial_mode(value: str) -> str:
     """Parse a partial-transcript mode name."""
     if value not in ("grow", "chunk"):
@@ -89,6 +96,13 @@ TUNING_ARGUMENTS: list[tuple[str, str, Callable[[str], Any], str]] = [
         _stt_engine,
         "Lithuanian speech model: whisper, kmynas (CPU-friendly), canary, or "
         "kmynas+canary (both; GPU). English always uses Whisper",
+    ),
+    (
+        "--gguf-device",
+        "gguf_device",
+        _gguf_device,
+        "device for the GGUF speech models: cpu, or auto for the best graphics card "
+        "(Metal on a Mac); None = as --device",
     ),
     ("--kmynas-model", "kmynas_model", str, "Kmynas .gguf file for --stt kmynas"),
     ("--canary-model", "canary_model", str, "Canary .gguf file for --stt canary"),
@@ -111,15 +125,36 @@ TUNING_ARGUMENTS: list[tuple[str, str, Callable[[str], Any], str]] = [
     ),
 ]
 
-# Partial transcripts of the utterance still being spoken, for follow-along (see partials.py).
+# Partial transcripts of the utterance still being spoken (see partials.py and early.py).
 PARTIAL_ARGUMENTS: list[tuple[str, str, Callable[[str], Any], str]] = [
+    (
+        "--early-references",
+        "early_references",
+        _flag,
+        "send a verse as soon as two passes over the utterance still being spoken agree "
+        "on it (Kmynas engines only)",
+    ),
+    ("--early-interval-s", "early_interval_s", float, "utterance time between those passes"),
+    ("--early-min-s", "early_min_s", float, "no such pass until the utterance is this long"),
+    (
+        "--early-rest",
+        "early_rest",
+        float,
+        "idle time after such a pass, times its length; higher is easier on a slow PC",
+    ),
     (
         "--partial-transcripts",
         "partial_transcripts",
         _flag,
         "send transcripts of the utterance still being spoken while follow-along is armed",
     ),
-    ("--partial-interval-s", "partial_interval_s", float, "utterance time between partials"),
+    (
+        "--partial-interval-s",
+        "partial_interval_s",
+        float,
+        "utterance time between partials; with --partial-mode and --partial-min-s, used only "
+        "without early references",
+    ),
     (
         "--partial-mode",
         "partial_mode",

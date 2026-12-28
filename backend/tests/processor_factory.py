@@ -15,9 +15,10 @@ from typing import Any
 from audio.capture_supervisor import CaptureSupervisor
 from audio.config import AudioPipelineConfig
 from audio.detector import UtteranceDetector
+from audio.early import EarlyReferences
 from audio.metrics import PipelineMetrics
-from audio.partials import PartialMailbox, PartialScheduler, PartialTranscript
-from audio.pipeline import BibleLiveAudioProcessor
+from audio.partials import PartialMailbox, PartialScheduler, PartialTranscript, PassPacer
+from audio.pipeline import BibleLiveAudioProcessor, early_references_on
 from audio.segmenter import FRAME_DURATION_MS, Segmenter
 from audio.stt_gguf import engine_models
 
@@ -30,7 +31,18 @@ def make_processor(**overrides: Any) -> BibleLiveAudioProcessor:
     must rebuild ``proc.capture_supervisor`` to use the new objects.
     """
     config = overrides.get("config") or AudioPipelineConfig()
-    partials_on = config.partial_transcripts
+    early_on = early_references_on(config)
+    schedule = accumulator = None
+    if early_on:
+        schedule, accumulator = (
+            PartialScheduler.for_early_references(config),
+            PartialTranscript("grow"),
+        )
+    elif config.partial_transcripts:
+        schedule, accumulator = (
+            PartialScheduler.from_config(config),
+            PartialTranscript(config.partial_mode),
+        )
     defaults: dict[str, Any] = {
         "config": config,
         # Never the developer's real database: a test that needs one passes its own.
@@ -58,9 +70,13 @@ def make_processor(**overrides: Any) -> BibleLiveAudioProcessor:
         "segmenter": Segmenter.from_config(lambda frame: False, config),
         "metrics": PipelineMetrics(),
         "last_metrics_log": time.time(),
-        "_partial_schedule": PartialScheduler.from_config(config) if partials_on else None,
+        "_early": EarlyReferences() if early_on else None,
+        "_pass_pacer": PassPacer(config.early_rest) if early_on else None,
+        "_last_snapshot": (0, 0),
+        "_final_utterances": {},
+        "_partial_schedule": schedule,
         "_partial_mailbox": PartialMailbox(),
-        "_partial_transcript": PartialTranscript(config.partial_mode) if partials_on else None,
+        "_partial_transcript": accumulator,
         "_utterance_seq": 0,
         "_local": threading.local(),
         "_capture_language": config.language,

@@ -1,5 +1,7 @@
 """Tests for the audio pipeline CLI arguments."""
 
+import argparse
+
 import pytest
 
 from audio.cli import WHISPER_MODEL_NAMES, build_parser
@@ -33,3 +35,29 @@ def test_session_log_names_a_model_folder_without_its_path(tmp_path):
     snapshot.mkdir(parents=True)
     assert _model_label(str(snapshot)) == "models--org--whisper@abc123"
     assert _model_label("large-v3-turbo") == "large-v3-turbo"
+
+
+def test_early_reference_flags_reach_the_config():
+    from audio.cli import add_partial_arguments, add_tuning_arguments, apply_tuning_arguments
+    from audio.config import AudioPipelineConfig
+
+    def configured(argv):
+        parser = argparse.ArgumentParser()
+        add_tuning_arguments(parser)
+        add_partial_arguments(parser)
+        config = AudioPipelineConfig()
+        apply_tuning_arguments(config, parser.parse_args(argv))
+        return config
+
+    default = configured([])
+    assert default.early_references is True
+    assert default.gguf_device is None
+    config = configured(
+        ["--early-references", "off", "--early-interval-s", "1", "--early-min-s", "2"]
+        + ["--early-rest", "1.5", "--gguf-device", "auto"]
+    )
+    assert config.early_references is False
+    assert (config.early_interval_s, config.early_min_s, config.early_rest) == (1.0, 2.0, 1.5)
+    assert config.gguf_device == "auto"
+    with pytest.raises(SystemExit):
+        configured(["--gguf-device", "metal"])

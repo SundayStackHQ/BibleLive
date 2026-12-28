@@ -84,7 +84,7 @@ from Git Bash.
 
 - Start "before" with one short recording (e.g. `10-18-live-lt`). It should
   finish in seconds with `"transcripts_cached": true`. If it starts decoding
-  (minutes, `decoder:` lines), the settings don't match the cache key. Stop
+  (minutes instead of seconds), the settings don't match the cache key. Stop
   and fix the flags instead of waiting an hour.
 - Never overwrite an earlier result file. Pick a new tag instead.
 - `~/bl-bench-tools/benchstt.sh` (the user's own scripts, outside git) wraps

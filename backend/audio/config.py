@@ -39,6 +39,17 @@ class AudioPipelineConfig:
     partial_mode: str = "chunk"  # "grow": the whole utterance so far; "chunk": new audio only
     partial_interval_s: float = 1.5  # utterance time between partials
     partial_min_s: float = 1.5  # no partial until the utterance is this long
+    # Early references (see early.py): the utterance still being spoken is transcribed
+    # again and again, whole, and a verse two passes in a row report is sent without
+    # waiting for the utterance to end. Only with Kmynas as the (first) speech model.
+    # While on, the same passes feed follow-along, so the partial_mode, partial_interval_s
+    # and partial_min_s above are not used.
+    early_references: bool = True
+    early_interval_s: float = 0.5  # utterance time between passes
+    early_min_s: float = 1.0  # no pass until the utterance is this long
+    # Idle time after each pass, as a multiple of how long it took. This paces a slow PC:
+    # its passes come less often, and leave room for the finals, OBS and the display.
+    early_rest: float = 0.5
     # How often the pipeline reports its health to the server (seconds; 0
     # disables). The server treats the pipeline as offline after missing three.
     heartbeat_interval: float = 5.0
@@ -69,6 +80,9 @@ class AudioPipelineConfig:
     # "canary" or "kmynas+canary". GGUF models run on ``whisper_device``;
     # other languages always use Whisper.
     stt_engine: str = "whisper"
+    # Device for the GGUF models when it differs from ``whisper_device`` (None = the same).
+    # On a Mac they run on the graphics chip (Metal) while Whisper has only the CPU.
+    gguf_device: str | None = None
     kmynas_model: str | None = None  # .gguf path, for --stt kmynas / kmynas+canary
     canary_model: str | None = None  # .gguf path, for --stt canary / kmynas+canary
 

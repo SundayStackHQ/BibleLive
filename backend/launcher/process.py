@@ -28,7 +28,13 @@ from .gpu import SupportedProbe, cuda_supported_compute_types, resolve_compute_t
 from .i18n import resolve_ui_language
 from .settings import LauncherSettings, app_data_dir
 from .settings import models_dir as default_models_dir
-from .speech import GGUF_LANGUAGES, resolve_speech, speech_threads, whisper_model_arg
+from .speech import (
+    GGUF_LANGUAGES,
+    resolve_gguf_device,
+    resolve_speech,
+    speech_threads,
+    whisper_model_arg,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +114,7 @@ class LaunchPlan:
     compute_type: str
     warnings: list[str] = field(default_factory=list)
     speech_engine: str = "whisper"  # the Lithuanian engine actually run (after fallbacks)
+    gguf_device: str | None = None  # where its GGUF models run, when not on ``device``
     network_token: str | None = None  # set only in network mode (see network.py)
     user_bible_dir: Path | None = None  # created at launch, so the user can find it
     speech_fallback: bool = False
@@ -243,6 +250,9 @@ def build_plan(
         audio_cmd += ["--verse-text-db", str(ltb.path)]
     for name, path in speech.model_paths.items():
         audio_cmd += [f"--{name}-model", path]
+    gguf_device = resolve_gguf_device(settings.device) if speech.model_paths else None
+    if gguf_device is not None:
+        audio_cmd += ["--gguf-device", gguf_device]
     if settings.input_device:
         audio_cmd += ["--input-device", settings.input_device]
     audio_cmd += settings.extra_audio_args
@@ -258,6 +268,7 @@ def build_plan(
         compute_type=compute_type,
         warnings=warnings,
         speech_engine=speech.engine,
+        gguf_device=gguf_device,
         speech_fallback=speech.fallback,
         network_token=network_token,
         user_bible_dir=bibles,

@@ -188,6 +188,22 @@ class UtteranceDetector:
             )
         return references
 
+    def peek(
+        self, result: Transcription, language: str, now: float | None, *, alternate: bool = False
+    ) -> list[Reference]:
+        """The verses one pass over an unfinished utterance reports; changes no parser.
+
+        ``alternate`` parses with the second model's parser. A shaky decode reports none:
+        its verses wait for the final.
+        """
+        parsers = self.alternate_parsers if alternate else self.streaming_parsers
+        parser = parsers.get(language)
+        if parser is None or not result.text or result.low_confidence_reason:
+            return []
+        # Selecting another language resets its parser, so its old context must not count.
+        references = parser.peek(result.text, now, fresh=language != self.last_parser_language)
+        return unique_references(references, None)[0]
+
     def _parse_transcription(
         self, parser: StreamingParser, result: Transcription, now: float | None
     ) -> list[Reference] | None:

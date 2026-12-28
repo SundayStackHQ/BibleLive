@@ -86,6 +86,17 @@ class SpeechModel(Protocol):
     def transcribe(self, audio: np.ndarray, language: str) -> Transcription: ...
 
 
+# transcribe.cpp's levels: 1 info, 2 warning, 3 error, 4 debug, 5 a line's continuation.
+_NATIVE_LEVELS = {1: logging.INFO, 2: logging.WARNING, 3: logging.ERROR}
+
+
+def _log_native(level: int, message: str) -> None:
+    """Route the speech library's own messages through logging (any thread)."""
+    message = message.strip()
+    if message:
+        logger.log(_NATIVE_LEVELS.get(level, logging.DEBUG), f"transcribe.cpp: {message}")
+
+
 class GgufSpeechToText:
     """One GGUF speech model (Kmynas or Canary) loaded through transcribe.cpp.
 
@@ -103,6 +114,9 @@ class GgufSpeechToText:
 
         self.name = name
         self._errors = transcribe_cpp.errors
+        # Else the library prints timing lines for every transcription, and with early
+        # references that is several a second in the launcher's log.
+        transcribe_cpp.set_log_callback(_log_native)
         # "auto" takes the best device the native library can use (CUDA in a
         # CUDA build, else Vulkan, else CPU); TRANSCRIBE_BACKEND overrides it.
         backend: Literal["cpu", "auto"] = "cpu" if device == "cpu" else "auto"
@@ -260,9 +274,10 @@ class MultiModelSpeechToText:
         )
 
     def transcribe_partial(self, pcm: bytes, language: str) -> Transcription | None:
-        """Transcribe the utterance so far (follow-along only) with the primary model alone.
+        """Transcribe the utterance so far with the primary model alone.
 
-        The second model is never run, so a partial costs one model's time. Whisper takes
+        The second model is not run, so a partial costs one model's time; an early
+        reference asks it separately (:meth:`transcribe_second`). Whisper takes
         no partials (see ``SpeechToText.transcribe_partial``): English gives None and the
         caller skips it, and no Whisper load is ever started or waited for.
         """
@@ -274,6 +289,17 @@ class MultiModelSpeechToText:
         if len(audio) < self.sample_rate * 0.5:  # as transcribe_utterance: skip under 0.5 s
             return Transcription(None, 0.0, source=self.models[0].name)
         return self.models[0].transcribe(audio, language)
+
+    def transcribe_second(self, pcm: bytes, language: str) -> Transcription | None:
+        """Transcribe with the second model alone, to confirm an early reference.
+
+        None without a second model, or for a language the GGUF models do not take.
+        """
+        _validate_language(language)
+        if language not in GGUF_LANGUAGES or len(self.models) < 2:
+            return None
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        return self.models[1].transcribe(audio, language)
 
 
 def create_gguf_speech_to_text(

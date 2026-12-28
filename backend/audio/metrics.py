@@ -18,6 +18,7 @@ class PipelineMetrics:
     transcription_failures: int = 0  # the speech model raised: detection is broken
     transcriptions_empty: int = 0  # nothing heard (silence, or under 0.5 s): normal
     references_detected: int = 0
+    references_early: int = 0  # sent while the utterance was still being spoken
     references_low_confidence: int = 0  # downgraded by Whisper segment quality
     references_sent: int = 0
     references_failed: int = 0
@@ -25,7 +26,9 @@ class PipelineMetrics:
     references_dropped: int = 0  # queued but discarded: queue full, or too old to send
     transcripts_failed: int = 0  # follow-along transcripts the server did not take
     transcripts_dropped: int = 0  # follow-along transcripts discarded: queue full
-    partials_transcribed: int = 0  # partial transcripts run (follow-along only)
+    partials_transcribed: int = 0  # partial transcripts run (follow-along, early references)
+    early_confirmations: int = 0  # second-model passes run to confirm an early reference
+    early_confirmation_ms: float = 0.0  # time those took, in total
     partials_dropped: int = 0  # partials that failed or were not confident
     partial_audio_seconds: float = 0.0  # audio the partial transcripts covered, in total
     partial_transcription_ms: float = 0.0  # time the partial transcripts took, in total
@@ -85,6 +88,11 @@ class PipelineMetrics:
         logger.info(
             f"  References detected: {self.references_detected} "
             f"({self.references_low_confidence} low-confidence transcription)"
+        )
+        logger.info(
+            f"  References sent early: {self.references_early} "
+            f"({self.early_confirmations} second-model checks, "
+            f"{self.early_confirmation_ms / 1000:.1f}s)"
         )
         logger.info(
             f"  References sent: {self.references_sent} "

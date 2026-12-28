@@ -1,4 +1,9 @@
-"""Partial transcripts of the utterance still being spoken, for follow-along.
+"""Partial transcripts of the utterance still being spoken.
+
+They feed follow-along and, with early references on (``audio/early.py``), reference
+detection too. The rest of this text describes them with early references off; with them
+on, passes run whether or not follow-along is armed, each covers the whole utterance so
+far (``grow``), and the worker rests after each one (:class:`PassPacer`).
 
 A final utterance can reach the server 10 to 14 s after the verse was first
 read aloud, so the server's follow-along hint comes late. While the server says
@@ -56,6 +61,11 @@ class PartialScheduler:
         """Build from the config's seconds, rounded to whole VAD frames."""
         return cls(_frames(config.partial_interval_s), _frames(config.partial_min_s))
 
+    @classmethod
+    def for_early_references(cls, config: AudioPipelineConfig) -> PartialScheduler:
+        """The schedule of early-reference passes, which then feed follow-along as well."""
+        return cls(_frames(config.early_interval_s), _frames(config.early_min_s))
+
     def due(self, segmenter: Segmenter, event: SegmentEvent | None) -> bool:
         """True when a partial is due after this frame; ``event`` is what the frame did."""
         if event is not None and event.kind != "start":
@@ -72,6 +82,29 @@ class PartialScheduler:
             return False
         self._next = (frames // self.interval_frames + 1) * self.interval_frames
         return True
+
+
+class PassPacer:
+    """Keeps the transcription thread idle after a pass, for ``rest`` times its length.
+
+    A fast PC barely notices. On a slow one, where back-to-back passes would take the
+    whole CPU or GPU, the passes come less often instead. Finals are never held back.
+    ``now`` is a monotonic clock reading in seconds.
+    """
+
+    def __init__(self, rest: float):
+        if not rest >= 0:  # also catches NaN
+            raise ValueError(f"rest must be >= 0, got {rest}")
+        self.rest = rest
+        self._ready_at = float("-inf")
+
+    def ran(self, started: float, ended: float) -> float:
+        """Record a pass; return when the next one may start."""
+        self._ready_at = ended + self.rest * (ended - started)
+        return self._ready_at
+
+    def ready(self, now: float) -> bool:
+        return now >= self._ready_at
 
 
 @dataclass(frozen=True)

@@ -187,6 +187,8 @@ Options:
                           Whisper. See "Lithuanian speech models" below
   --kmynas-model PATH     Kmynas .gguf file (for kmynas, kmynas+canary)
   --canary-model PATH     Canary .gguf file (for canary, kmynas+canary)
+  --gguf-device DEV       Device for these models: cpu, or auto for the best
+                          graphics card, Metal on a Mac (default: as --device)
   --session-log-dir DIR   Write a live session log (transcript + references) here
   --session-audio on|off  With --session-log-dir, also record the service as WAV
   --end-of-speech-s S     Silence that ends an utterance (default: 1.5)
@@ -204,10 +206,19 @@ Options:
   --silero-neg-threshold P
                           Speech lasts until the probability drops below this
                           (default: threshold - 0.15, as in faster-whisper)
+  --early-references on|off
+                          Send a verse while the speaker is still talking, once
+                          two passes agree on it; only with kmynas or
+                          kmynas+canary (default: on). See "Early references"
+  --early-interval-s S    Utterance time between those passes (default: 0.5)
+  --early-min-s S         No such pass until the utterance is this long (default: 1)
+  --early-rest X          Idle time after such a pass, times its length; raise it
+                          if a slow PC struggles (default: 0.5)
   --partial-transcripts on|off
                           Post transcripts of the utterance still being spoken,
                           for follow-along, while the server has it armed (default: on)
-  --partial-interval-s S  Utterance time between partial transcripts (default: 1.5)
+  --partial-interval-s S  Utterance time between partial transcripts (default: 1.5);
+                          this and the next two only without early references
   --partial-mode grow|chunk
                           grow: the whole utterance so far; chunk: only the new
                           audio, texts joined (default: chunk)
@@ -324,6 +335,28 @@ Lithuanian → `ltb`). A default that is not installed is skipped. The operator 
 pick another translation afterwards; it stays until the language changes again.
 Set `BIBLELIVE_AUTO_BIBLE_VERSION=false` to turn the automatic switch off.
 
+#### Early references
+
+An utterance ends after 1.5 s of silence, or after 8 to 12 s of steady speech, and its
+transcript is what references are detected in. With the Kmynas engines (`--stt kmynas` or
+`kmynas+canary`) the pipeline does not wait for that: about every half second it
+transcribes the whole utterance so far, and sends a verse as soon as two passes in a row
+report exactly the same one. One pass is not enough, since a number still being spoken
+reads as a smaller one. In two-model mode Canary must also hear that verse in the same
+audio before it is sent.
+
+The finished utterance is still transcribed and parsed as before. It sends what was not
+sent early, does not repeat what was, and sends a verse again only when it is surer of it.
+A verse is never sent early while one spoken before it still waits for the end, so the last
+verse sent is the last one spoken. An early reference goes through the same approval as any
+other, so with auto-approve on it can be on screen while the speaker is still in the
+sentence. A chapter without a verse, and a verse recognised from the words read aloud,
+always wait for the end.
+
+After each pass the pipeline rests for half as long as the pass took (`--early-rest`), so a
+slow computer runs fewer passes and keeps room for OBS and the display. English (Whisper)
+has no early references. Turn them off with `--early-references off`.
+
 #### Follow-along
 
 While a passage is on the display, the speaker often reads on into the next
@@ -347,17 +380,18 @@ It keeps up to three verses, ending on the verse you just added, so it is also h
 you show the verses a longer passage had cut by the verse limit.
 
 A whole utterance can end several seconds after the verse began, so the pipeline
-also transcribes the utterance still being spoken: every `--partial-interval-s`
-seconds (1.5) it transcribes the audio since the last one and posts the text so far,
-but only while the server's reply to `/api/transcript` says follow-along is armed (a
+also posts text from the utterance still being spoken. With early references on, that is
+the text of their passes. Without them, every `--partial-interval-s`
+seconds (1.5) it transcribes the audio since the last one and posts the text so far.
+Either way it posts only while the server's reply to `/api/transcript` says follow-along is armed (a
 passage with a verse on screen that the speaker may still be reading). In two-model
 mode only Kmynas transcribes these; Whisper (English, or `--stt whisper`) takes
-none, since it was not measured and runs close to real time on a CPU. Partial
-transcripts only feed these hints: they never reach reference detection, the
-operator's approval or the display. On the 14 benchmark services, a hint now
+none, since it was not measured and runs close to real time on a CPU. The server
+uses posted transcripts only for these hints. On the 14 benchmark services, with
+early references off, a hint
 arrives a median of about 3 s after the verse begins (before: 9.5 s), and about 9 in
 10 while it is still being read (before: 42%); see `benchmarks/BASELINE_NOTES.md`.
-Turn partial transcripts off with `--partial-transcripts off`.
+Stop posting them with `--partial-transcripts off`; early references keep working.
 
 #### Pipeline logging
 

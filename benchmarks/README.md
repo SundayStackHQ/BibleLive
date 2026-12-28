@@ -135,6 +135,31 @@ python benchmarks/run_benchmark.py --manifest benchmarks/corpus/manifest.example
     --audio-dir bench_audio --out results/stub.json --mode rt
 ```
 
+### Early-reference benchmark
+
+`benchmarks/early_reference_bench.py` measures how much sooner early references are sent
+(`backend/audio/early.py`) and whether any differ from what the finished utterance reports.
+It never transcribes finals: run `run_benchmark.py --mode offline` with the same engine
+settings first. That run also has to come out the same as before the change, since early
+references do not touch the finals. The passes are transcribed for real and cached under
+`<cache-dir>/early-passes`, so a second run with other rates or `--early-rest` is quick as
+long as it runs the same passes. Run it after changing `audio/early.py`, `audio/partials.py`,
+the `early_*` defaults, or parser patterns:
+
+```bash
+python benchmarks/early_reference_bench.py --stt kmynas --device cpu \
+    --model large-v3-turbo --context-ttl-s 600 --kmynas-model <kmynas .gguf> \
+    --audio-dir bench_audio --cache-dir results/.bench-cache \
+    --pass-rtf <rate> --final-rtf <rate> --out results/early/<tag>.json
+```
+
+For the GPU tier use `--stt kmynas+canary --device cuda --canary-model <canary .gguf>` and
+add `--check-rtf` (Canary alone). `wrong` and `cut` matter most: with auto-approve on, such
+a reference is on screen before anyone can stop it. The module docstring defines the columns.
+
+Early references also feed follow-along. To measure that, give the benchmark below their
+schedule: `--partial-mode grow --partial-interval-s 0.5 --partial-min-s 1.0 --partial-rest 0.5`.
+
 ### Follow-along benchmark
 
 `benchmarks/follow_along_bench.py` measures how early follow-along hints arrive,
