@@ -208,7 +208,9 @@ class _ScriptedServer:
         return None, (self.answers.pop(0) if self.answers else False)
 
 
-def _replay(pcm, *, partials, mode="chunk", server=None, partial_rtf=0.21, gold=(), chain=False):
+def _replay(
+    pcm, *, partials, mode="chunk", server=None, partial_rtf=0.21, gold=(), chain=False, rest=0.0
+):
     config = AudioPipelineConfig(control_enabled=False)
     config.partial_transcripts = partials
     config.partial_mode = mode
@@ -233,6 +235,7 @@ def _replay(pcm, *, partials, mode="chunk", server=None, partial_rtf=0.21, gold=
         transcribe_partial=transcribe if partials else None,
         final_rtf=0.21,
         partial_rtf=partial_rtf,
+        partial_rest=rest,
         display_delay_s=0.0,
         operator_delay_s=1.5,
         chain=chain,
@@ -281,6 +284,12 @@ def test_partials_off_transcribes_only_finals():
     assert calls == []
     assert result.partial_jobs == 0
     assert len(result.finals) == 2
+
+
+def test_resting_after_partials_runs_fewer_of_them():
+    busy, _ = _replay(SCENARIO, partials=True)
+    rested, _ = _replay(SCENARIO, partials=True, rest=5.0)
+    assert 0 < rested.partial_jobs < busy.partial_jobs
 
 
 def test_a_final_waits_at_most_one_partial():

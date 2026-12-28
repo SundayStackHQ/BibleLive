@@ -114,6 +114,7 @@ from audio.partials import (  # noqa: E402
     PartialScheduler,
     PartialSnapshot,
     PartialTranscript,
+    PassPacer,
 )
 from audio.segmenter import FRAME_DURATION_MS, Segmenter, SegmentEvent  # noqa: E402
 from audio.vad import create_vad  # noqa: E402
@@ -298,12 +299,13 @@ class PartialTexts:
         record: Recording,
         audio_sha: str,
         config: AudioPipelineConfig,
+        engine: str = PRIMARY_ENGINE,
     ):
         self._dir = cache_dir
         self._record = record
         self._audio_sha = audio_sha
         self._config = config
-        self._engine_config = replace(config, stt_engine=PRIMARY_ENGINE)
+        self._engine_config = replace(config, stt_engine=engine)
         self._stt: Any = None
         self.transcribed = 0
         self.from_cache = 0
@@ -464,6 +466,7 @@ class FollowAlongReplay:
         display_delay_s: float,
         operator_delay_s: float,
         chain: bool,
+        partial_rest: float = 0.0,
     ):
         self.record_id = record_id
         self.language = language
@@ -481,6 +484,8 @@ class FollowAlongReplay:
         self._transcribe_partial = transcribe_partial
         self._final_rtf = final_rtf
         self._partial_rtf = partial_rtf
+        self._pacer = PassPacer(partial_rest)
+        self._rested_at = -math.inf  # when the worker may start another partial
         self._operator_delay_s = operator_delay_s
         self._chain = chain
         self._armed = False  # the server's latest answer; False before any post
@@ -599,7 +604,8 @@ class FollowAlongReplay:
         if self._final_queue:
             options.append((max(self._free_at, self._final_queue[0].close_s), 0, "final"))
         if self._pending is not None:
-            options.append((max(self._free_at, self._pending[1]), 1, "partial"))
+            start = max(self._free_at, self._pending[1], self._rested_at)
+            options.append((start, 1, "partial"))
         if not options:
             return None
         start, _, kind = min(options)
@@ -629,6 +635,7 @@ class FollowAlongReplay:
         self._partial_jobs += 1
         self._partial_audio_s += audio_s
         self._begin(start, cost, "partial")
+        self._rested_at = self._pacer.ran(start, start + cost)
         if posted is not None:
             self._push(start + cost, "post", ("partial", posted, snapshot.utterance))
 
@@ -1402,6 +1409,13 @@ def main() -> int:
     ap.add_argument(
         "--partial-rtf", type=float, default=0.21, help="worker seconds per audio second"
     )
+    ap.add_argument(
+        "--partial-rest",
+        type=float,
+        default=0.0,
+        help="idle time after a partial, times its length. Early references feed follow-along "
+        "with: --partial-mode grow --partial-interval-s 0.5 --partial-min-s 1.0 --partial-rest 0.5",
+    )
     ap.add_argument("--display-delay-s", type=float, default=3.0)
     ap.add_argument("--operator-delay-s", type=float, default=1.5)
     ap.add_argument("--chain", action=argparse.BooleanOptionalAction, default=True)
@@ -1555,6 +1569,7 @@ def main() -> int:
             transcribe_partial=partial_tx,
             final_rtf=args.final_rtf,
             partial_rtf=args.partial_rtf,
+            partial_rest=args.partial_rest,
             display_delay_s=args.display_delay_s,
             operator_delay_s=args.operator_delay_s,
             chain=args.chain,

@@ -562,7 +562,10 @@ def stt_cache_identity(config: AudioPipelineConfig) -> dict[str, Any] | None:
         path = Path(getattr(config, f"{name}_model") or "")
         files.append([path.name, path.stat().st_size if path.is_file() else None])
     library = os.environ.get("TRANSCRIBE_LIBRARY")
+    # Keyed only when set, so caches from before the flag stay valid.
+    device = {"gguf_device": config.gguf_device} if config.gguf_device else {}
     return {
+        **device,
         "engine": config.stt_engine,
         "models": files,
         "native_library": Path(library).resolve().as_posix() if library else "bundled",
@@ -590,7 +593,7 @@ def make_stt(config: AudioPipelineConfig, language: str) -> Any:
     return create_gguf_speech_to_text(
         config.stt_engine,
         {"kmynas": config.kmynas_model, "canary": config.canary_model},
-        device=config.whisper_device,
+        device=config.gguf_device or config.whisper_device,
         cpu_threads=config.cpu_threads,
         language=language,
         whisper_factory=whisper,
