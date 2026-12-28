@@ -57,6 +57,17 @@ def _restore_hf_home(monkeypatch):
     monkeypatch.setenv("HF_HOME", "unset-by-test")
 
 
+@pytest.fixture(autouse=True)
+def _not_a_mac(monkeypatch):
+    # The device choice depends on the machine: the same tests must pass on any of them.
+    _machine(monkeypatch, "linux", "x86_64")
+
+
+def _machine(monkeypatch, system: str, processor: str) -> None:
+    monkeypatch.setattr("launcher.speech.sys.platform", system)
+    monkeypatch.setattr("launcher.speech.platform.machine", lambda: processor)
+
+
 def _snapshot(models_dir: Path, repo_id: str, commit: str, *, main: bool) -> Path:
     """A snapshot folder in the hub layout huggingface_hub reads; ``main``: also refs/main."""
     repo = hub_cache_dir(models_dir) / ("models--" + repo_id.replace("/", "--"))
@@ -462,6 +473,54 @@ def test_selftest_kmynas_on_the_processor(tmp_path):
     assert seen["engine"] == "kmynas" and seen["device"] == "cpu"
     assert set(seen["paths"]) == {"kmynas"} and 1 <= seen["threads"] <= 6
     assert "SELFTEST OK" in out.getvalue() and "engine=kmynas" in out.getvalue()
+
+
+def test_an_apple_silicon_mac_runs_the_gguf_models_on_its_graphics_chip(tmp_path, monkeypatch):
+    _machine(monkeypatch, "darwin", "arm64")
+    _cache(tmp_path / "models", KMYNAS)
+    plan = _plan(tmp_path, LauncherSettings(language="lt"), NO_GPU)
+    assert (plan.device, plan.gguf_device) == ("cpu", "auto")
+    assert _arg(plan.audio_cmd, "--device") == "cpu"  # Whisper cannot use Metal
+    assert _arg(plan.audio_cmd, "--gguf-device") == "auto"
+    assert "Mac" in describe_speech("kmynas", "cpu", "int8", plan.gguf_device)
+
+
+@pytest.mark.parametrize(
+    ("system", "processor", "device"),
+    [
+        ("darwin", "arm64", "cpu"),  # the operator chose the processor
+        ("darwin", "x86_64", "auto"),
+        ("win32", "AMD64", "auto"),
+        ("linux", "x86_64", "auto"),
+    ],
+)
+def test_elsewhere_the_gguf_models_run_where_whisper_does(
+    tmp_path, monkeypatch, system, processor, device
+):
+    _machine(monkeypatch, system, processor)
+    _cache(tmp_path / "models", KMYNAS)
+    plan = _plan(tmp_path, LauncherSettings(language="lt", device=device), NO_GPU)
+    assert plan.gguf_device is None
+    assert "--gguf-device" not in plan.audio_cmd
+
+
+def test_selftest_uses_the_macs_graphics_chip(tmp_path, monkeypatch):
+    _machine(monkeypatch, "darwin", "arm64")
+    models = tmp_path / "models"
+    _cache(models, KMYNAS)
+    seen: dict = {}
+    out = io.StringIO()
+    code = gpu_self_test_command(
+        LauncherSettings(speech_engine="kmynas"),
+        models,
+        probe=NO_GPU,
+        gguf_loader=_silent_ok_loader(seen),
+        whisper_cached=lambda _m, _d: False,
+        out=out,
+    )
+    assert code == EXIT_OK
+    assert seen["device"] == "auto"
+    assert "gguf_device=auto" in out.getvalue()
 
 
 def test_selftest_fails_when_the_model_is_missing(tmp_path):

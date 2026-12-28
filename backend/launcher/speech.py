@@ -9,6 +9,7 @@ cache under ``models_dir`` (``HF_HOME``). It never downloads: that is
 import ctypes
 import hashlib
 import os
+import platform
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -158,6 +159,17 @@ def resolve_speech_engine(
     if requested != "auto":
         return requested
     return _GPU_ENGINE if pick_compute_type(probe()) is not None else _CPU_ENGINE
+
+
+def resolve_gguf_device(requested: str) -> str | None:
+    """The GGUF models' own ``--gguf-device``, or None to run them where Whisper runs.
+
+    On an Apple Silicon Mac they run on the graphics chip through Metal, which Whisper
+    (CTranslate2) cannot use. Choosing the processor in the settings keeps them on it.
+    """
+    if requested == "auto" and sys.platform == "darwin" and platform.machine() == "arm64":
+        return "auto"
+    return None
 
 
 class _LogicalProcessorInfo(ctypes.Structure):

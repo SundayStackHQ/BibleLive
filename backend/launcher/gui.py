@@ -433,7 +433,12 @@ class App:
                 logger.exception("GPU probe failed")
                 return
             self.queue.put(
-                ("gpu", describe_speech(plan.speech_engine, plan.device, plan.compute_type))
+                (
+                    "gpu",
+                    describe_speech(
+                        plan.speech_engine, plan.device, plan.compute_type, plan.gguf_device
+                    ),
+                )
             )
 
         threading.Thread(target=work, daemon=True).start()
@@ -471,7 +476,12 @@ class App:
                     return
                 self.plan, self.launcher = plan, launcher
             self.queue.put(
-                ("gpu", describe_speech(plan.speech_engine, plan.device, plan.compute_type))
+                (
+                    "gpu",
+                    describe_speech(
+                        plan.speech_engine, plan.device, plan.compute_type, plan.gguf_device
+                    ),
+                )
             )
             code = launcher.run()
         except Exception as exc:

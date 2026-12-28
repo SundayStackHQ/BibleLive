@@ -321,7 +321,9 @@ class LauncherController:
             "session": self._session,
             "server": self._status.server,
             "audio": self._status.audio,
-            "speech": describe_speech(plan.speech_engine, plan.device, plan.compute_type)
+            "speech": describe_speech(
+                plan.speech_engine, plan.device, plan.compute_type, plan.gguf_device
+            )
             if plan
             else None,
             "speech_warning": bool(

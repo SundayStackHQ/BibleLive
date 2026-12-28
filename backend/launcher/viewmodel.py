@@ -332,11 +332,16 @@ def describe_gpu(device: str, compute_type: str) -> str:
     return t(key, device=device, compute=compute_type)
 
 
-def describe_speech(engine: str, device: str, compute_type: str) -> str:
+def describe_speech(
+    engine: str, device: str, compute_type: str, gguf_device: str | None = None
+) -> str:
     """The "speech recognition" status line: Whisper keeps the GPU wording."""
     if engine == "whisper":
         return describe_gpu(device, compute_type)
-    where = "speech.where_cpu" if device == "cpu" else "speech.where_gpu"
+    if gguf_device is not None:
+        where = "speech.where_metal"
+    else:
+        where = "speech.where_cpu" if device == "cpu" else "speech.where_gpu"
     name = "speech.short.kmynas_canary" if engine == "kmynas+canary" else "speech.short.kmynas"
     return t("speech.status", engine=t(name), where=t(where))
 
