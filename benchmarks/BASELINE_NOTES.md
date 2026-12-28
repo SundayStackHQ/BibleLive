@@ -746,6 +746,33 @@ not contain “Ievutė”. The two Luke 7:50 readings were far enough apart to
 score independently. The pre-fix two-model run also emitted a duplicate
 Isaiah 26:3 from the next utterance, which the repeat rule excluded from FPs.
 
+## Early references: prototype (2026-12-28)
+
+**Not a full before/after run.** Three services (09-24, 10-04, 10-11; 51 spoken verses),
+Kmynas only, transcribed on an M1 Mac with Metal and replayed through the code of
+`early_reference_bench.py`. The speech rates of the other computers are put in by hand, and
+the church laptop's GPU rate is an estimate. Canary confirmation and the other services are
+not measured yet. Default settings:
+
+| Computer (pass / final rate) | Sent early | Sooner, median of the early ones | Sooner, median of all 51 | Thread busy | Finals wait, p95 / max |
+|---|---|---|---|---|---|
+| Apple M1, Metal (0.039 / 0.037, measured) | 43 | 4.5 s | 4.0 s | 32% | 0.3 / 0.4 s |
+| GTX 1070 (0.035 / 0.09) | 43 | 4.9 s | 4.5 s | 34% | 0.3 / 0.4 s |
+| Ryzen 5800X CPU (0.062 / 0.062) | 43 | 4.6 s | 4.0 s | 45% | 0.4 / 0.7 s |
+| Church laptop GPU (0.11 / 0.18) | 39 | 5.5 s | 4.1 s | 65% | 0.8 / 1.2 s |
+| Church laptop CPU (0.21 / 0.21) | 35 | 5.0 s | 2.3 s | 73% | 1.9 / 2.4 s |
+
+None of the early references differed from what the finished utterance reported, and none
+was lost, sent out of order or sent twice. Sending on a single pass instead gave 10 wrong or
+cut references at the GTX 1070's rate, which is why two must agree. A final waits for a pass
+already running, so on the laptop's CPU a verse that is not sent early comes up to 2.4 s
+later than before: watch `wait` in the full run.
+
+Follow-along on the same services, lag from the verse's start (median), shipped 1.5 s
+chunks against whole-utterance passes every 1.0 s: GTX 1070 3.94 -> 2.91 s, laptop GPU
+4.04 -> 3.14 s, laptop CPU 4.18 -> 3.98 s (18-19 hints, so indicative only). The shipped
+0.5 s schedule was not measured.
+
 ## Re-check on new recordings
 
 These were fitted and measured on the same 14 services, so their gains are

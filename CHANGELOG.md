@@ -12,6 +12,21 @@ launcher and written to every service log) and attaches it to a GitHub release,
 and `.github/workflows/macos-app.yml`, which attaches the Mac disk image and zip
 to the same release.
 
+## Unreleased
+
+### Detection
+- **Verses appear sooner (Lithuanian).** A reference with a verse number is now often
+  sent while the speaker is still talking, instead of after the pause that ends the
+  sentence. It is sent only once two transcriptions in a row agree on it, and with Kmynas +
+  Canary only when both models hear it. With auto-approve on, it goes on screen that much
+  sooner. On a slower computer this happens less often. To turn it off, add
+  `--early-references off` to **Extra audio arguments**.
+- Follow-along suggestions use the same transcriptions.
+
+### Mac
+- The Lithuanian speech model runs on the Mac's graphics chip instead of the processor.
+  Setting Device to CPU keeps it on the processor.
+
 ## 0.2.2 (2026-11-28)
 
 Launcher checks before a service (speech models, GPU self-test, port, screens), an
