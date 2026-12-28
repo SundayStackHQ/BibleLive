@@ -439,6 +439,10 @@ class SpeechToText:
         """
         return None
 
+    def transcribe_second(self, pcm: bytes, language: str) -> Transcription | None:  # noqa: ARG002 - interface parity
+        """There is no second model next to Whisper alone: always None."""
+        return None
+
     def _collapse_repetition(self, text: str) -> tuple[str, str | None]:
         return collapse_repetition(text)
 

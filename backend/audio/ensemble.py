@@ -22,7 +22,7 @@ kept.
 
 from core.verse_parser import Reference
 
-_RANK = {"low": 0, "medium": 1, "high": 2}
+CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
 
 
 def reference_key(ref: Reference) -> tuple:
@@ -89,7 +89,7 @@ def merge_agreement(
             continue
         other = alternate_unique[match_key]
         kept = other if ref.verse_end is None and other.verse_end is not None else ref
-        best = max(ref.confidence, other.confidence, key=lambda c: _RANK.get(c, 0))
+        best = max(ref.confidence, other.confidence, key=lambda c: CONFIDENCE_RANK.get(c, 0))
         if promote_inferred and best == "low" and ref.inferred and other.inferred:
             # Both models resolved the same bare verse ("trisdešimta eilutė")
             # against the running book and chapter.

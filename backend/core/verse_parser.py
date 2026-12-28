@@ -31,7 +31,9 @@ from __future__ import annotations
 import difflib
 import re
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from itertools import takewhile
 from typing import Protocol, cast
 
 if __package__:
@@ -1342,6 +1344,28 @@ class StreamingParser:
             confidence="medium" if ref.confidence == "high" else ref.confidence,
             from_text=True,
         )
+
+    def peek(self, segment: str, t_s: float | None = None, fresh: bool = False) -> list[Reference]:
+        """The spoken verses ``feed(segment, t_s)`` would report, leaving this parser as it is.
+
+        For a transcript of speech still going on (``audio/early.py``). What only the
+        finished segment can settle ends the list: a chapter without a verse, a verse
+        picked from the words read aloud, or anything held from the segment before. The
+        final reports that one, and the verses spoken after it must not overtake it.
+        ``fresh`` parses without context, as after :meth:`reset`.
+        """
+        # The parser, the language profile and the verse index hold no stream state.
+        shared = (self.parser, self._profile, self.verse_text)
+        fork = deepcopy(self, {id(part): part for part in shared})
+        if fresh:
+            fork.reset()
+        held = {(r.book, r.chapter, r.verse_start, r.verse_end) for r in fork._held}
+
+        def settled(r: Reference) -> bool:
+            key = (r.book, r.chapter, r.verse_start, r.verse_end)
+            return r.verse_start is not None and not r.from_text and key not in held
+
+        return list(takewhile(settled, fork.feed(segment, t_s)))
 
     def flush(self) -> list[Reference]:
         """Release any held chapter-only reference (end of stream)."""

@@ -70,7 +70,7 @@ class ReferenceSender:
     def _is_duplicate(self, ref: Reference) -> bool:
         """Check if reference was recently sent (within dedup window)"""
         ref_hash = self._get_reference_hash(ref)
-        current_time = time.time()
+        current_time = self._now()
 
         # Clean up old entries
         expired_keys = [
@@ -90,6 +90,22 @@ class ReferenceSender:
         # Record this reference
         self.recent_references[ref_hash] = current_time
         return False
+
+    def _now(self) -> float:
+        """The dedup clock; the early-reference benchmark runs it on simulated time."""
+        return time.time()
+
+    def renew(self, ref: Reference) -> None:
+        """Restart the dedup window of a verse already sent early, now its final is in.
+
+        The next utterance repeating it is then a duplicate for as long as if the final
+        itself had sent it. Same thread as :meth:`submit`.
+        """
+        self.recent_references[self._get_reference_hash(ref)] = self._now()
+
+    def forget(self, ref: Reference) -> None:
+        """Let ``ref`` be sent again within the dedup window (see ``early.send_final``)."""
+        self.recent_references.pop(self._get_reference_hash(ref), None)
 
     def _skip_duplicate(self, ref: Reference) -> bool:
         """Count and log ``ref`` if it is a duplicate; return whether it was."""
@@ -132,15 +148,18 @@ class ReferenceSender:
         if unsent:
             logger.warning(f"Stopping with {unsent} detected reference(s) not yet sent")
 
-    def submit(self, ref: Reference) -> None:
-        """Queue ``ref`` for the worker without blocking (transcription thread)."""
+    def submit(self, ref: Reference) -> bool:
+        """Queue ``ref`` for the worker without blocking (transcription thread).
+
+        False if it was skipped as a duplicate.
+        """
         if self._skip_duplicate(ref):
-            return
+            return False
         item = (time.monotonic(), ref)
         while True:
             try:
                 self._queue.put_nowait(item)
-                return
+                return True
             except Full:
                 # The server is not keeping up; the reference waiting longest
                 # is the least useful one to the operator now.

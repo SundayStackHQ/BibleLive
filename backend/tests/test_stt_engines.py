@@ -400,7 +400,9 @@ def fake_transcribe_cpp(monkeypatch):
             return Session()
 
     module = types.SimpleNamespace(
-        Model=Model, errors=types.SimpleNamespace(OutputRepetition=_OutputRepetition)
+        Model=Model,
+        errors=types.SimpleNamespace(OutputRepetition=_OutputRepetition),
+        set_log_callback=lambda handler: behaviour.update(log=handler),
     )
     monkeypatch.setitem(sys.modules, "transcribe_cpp", module)
     return behaviour, loaded
@@ -411,6 +413,18 @@ def test_gguf_model_backend_follows_the_device(fake_transcribe_cpp):
     GgufSpeechToText("kmynas", "k.gguf", device="cpu")
     GgufSpeechToText("kmynas", "k.gguf", device="cuda")
     assert loaded == [("k.gguf", "cpu"), ("k.gguf", "auto")]
+
+
+def test_the_librarys_timing_lines_stay_out_of_the_log(fake_transcribe_cpp, caplog):
+    behaviour, _ = fake_transcribe_cpp
+    GgufSpeechToText("kmynas", "k.gguf", device="cpu")
+    caplog.clear()
+    with caplog.at_level("INFO", logger="audio.stt_gguf"):
+        behaviour["log"](4, "decoder: 42 iters\n")
+        behaviour["log"](3, "out of memory\n")
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("ERROR", "transcribe.cpp: out of memory")
+    ]
 
 
 def test_gguf_transcript_is_cleaned(fake_transcribe_cpp):
