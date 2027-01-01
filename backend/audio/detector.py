@@ -204,10 +204,10 @@ class UtteranceDetector:
         references = parser.peek(result.text, now, fresh=language != self.last_parser_language)
         return unique_references(references, None)[0]
 
-    def range_may_follow(self, result: Transcription, language: str) -> bool:
+    def range_may_follow(self, result: Transcription, language: str, paused: bool) -> bool:
         """Whether a pass stops where the verse it ends on could still become a range."""
         parser = self.streaming_parsers.get(language)
-        return parser is not None and parser.parser.range_may_follow(result.text or "")
+        return parser is not None and parser.parser.range_may_follow(result.text or "", paused)
 
     def _parse_transcription(
         self, parser: StreamingParser, result: Transcription, now: float | None

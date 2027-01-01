@@ -889,13 +889,14 @@ class BibleLiveAudioProcessor:
         ready = early.agreed(
             snapshot.utterance,
             found,
-            range_may_follow=detector.range_may_follow(result, language),
+            range_may_follow=detector.range_may_follow(result, language, snapshot.paused),
             paused=snapshot.paused,
+            frames=len(snapshot.frames),
         )
         if ready and len(self._stt_models) > 1:
             if not self.vad_queue.empty():
                 return  # a final is waiting: it comes first
-            ready = self._confirm_early(early, detector, ready, audio, language, now)
+            ready = self._confirm_early(early, detector, ready, snapshot, audio, now)
         if not ready:
             return
         sent: list[Reference] = []
@@ -918,11 +919,12 @@ class BibleLiveAudioProcessor:
         early: EarlyReferences,
         detector: UtteranceDetector,
         ready: list[Reference],
+        snapshot: PartialSnapshot,
         audio: bytes,
-        language: str,
         now: float,
     ) -> list[Reference]:
         """The leading verses of ``ready`` the second model reports too, for this audio."""
+        language = snapshot.language
         second = self.stt.transcribe_second(audio, language)
         if second is None:
             return []
@@ -930,7 +932,7 @@ class BibleLiveAudioProcessor:
         self.metrics.early_confirmation_ms += second.duration_ms
         confirmed = confirm(ready, detector.peek(second, language, now, alternate=True))
         if len(confirmed) < len(ready):
-            early.mark_unconfirmed(ready[len(confirmed)])
+            early.mark_unconfirmed(ready[len(confirmed)], len(snapshot.frames))
         return confirmed
 
     def _process_utterance(self, language: str, speech_frames: list[bytes]) -> None:

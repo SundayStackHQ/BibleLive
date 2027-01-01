@@ -1,9 +1,11 @@
 """The early-reference benchmark's simulated worker and scoring (no cache, no model)."""
 
 from dataclasses import replace as changed
+from types import SimpleNamespace
 
 import pytest
 
+import benchmarks.early_reference_bench as early_bench
 from audio.config import AudioPipelineConfig
 from audio.detector import UtteranceDetector
 from audio.stt import Transcription
@@ -123,6 +125,25 @@ def test_in_a_pause_the_last_pass_is_enough():
     [sent] = result.sent
     assert (sent.kind, sent.t_s) == ("early", 3.4)
     assert result.passes == 3  # what it heard is not transcribed again
+
+
+def test_the_replay_holds_a_range_still_being_said():
+    start = "Evangelija pagal Joną 3 skyrius nuo 16"
+    whole = f"{start} iki 18 eilutės"
+    result = _replay([_utterance(whole)], {33: start, 66: start, 99: whole, 132: whole})
+    assert [(s.kind, s.t_s) for s in result.sent] == [("early", 4.0)]
+
+
+@pytest.mark.parametrize(("pause_s", "paused"), [(0.3, [False, True]), (0.0, [False, False])])
+def test_a_pause_gets_its_own_snapshot_as_live(monkeypatch, pause_s, paused):
+    loud = b"\x01" * len(FRAME)
+    vad = SimpleNamespace(is_speech=lambda frame: frame == loud)
+    monkeypatch.setattr(early_bench, "make_vad", lambda config: vad)
+    monkeypatch.setattr(early_bench, "final_transcription", lambda unit: Transcription("", 0.0))
+    config = AudioPipelineConfig(stt_engine="kmynas", early_pause_s=pause_s)
+    cached = {"transcripts": [(1.8, "")], "units": [[]]}
+    [item] = early_bench.utterances(loud * 40 + FRAME * 20, 0, 60, config, cached)
+    assert [flag for _, _, flag in item.snapshots] == paused
 
 
 def test_a_verse_waiting_to_be_agreed_on_skips_the_rest():

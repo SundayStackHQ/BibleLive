@@ -17,8 +17,10 @@ Two passes half a second apart still agree on the first verse of a range said sl
 a single verse also waits while the text stops where a range could go on ("nuo 5", "16 ir";
 ``ReferenceParser.range_may_follow``).
 
-A pause settles both: the speaker has finished the number, and no new audio comes for a
-second pass to agree on. A snapshot taken ``early_pause_s`` into it needs no second pass.
+In a pause no new audio comes for a second pass to agree on, and the speaker has most likely
+finished the number. So a snapshot taken ``early_pause_s`` into it needs no second pass. That
+is a guess: a pause inside a number ("dvidešimt ... antra") sends the smaller one, which the
+final corrects. A range already announced ("nuo 5", "5 iki") waits through the pause too.
 
 Order matters too: with auto-approve on, the last verse sent is the one on screen. So a
 verse is never sent early while one spoken before it still waits for the final.
@@ -30,7 +32,7 @@ no threads or clocks. The transcription thread owns it.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from itertools import takewhile
+from itertools import dropwhile, takewhile
 from typing import Protocol
 
 from core.verse_parser import Reference
@@ -60,6 +62,7 @@ class EarlyReferences:
         self._utterance: int | None = None
         self._streak: dict[tuple, int] = {}  # verse -> passes in a row that reported it
         self._tries: dict[tuple, int] = {}  # verse -> failed confirmations
+        self._missed_at: dict[tuple, int] = {}  # verse -> frames the last failed one heard
         self._sent: dict[tuple, Reference] = {}
 
     def _sync(self, utterance: int) -> None:
@@ -67,6 +70,7 @@ class EarlyReferences:
             self._utterance = utterance
             self._streak = {}
             self._tries = {}
+            self._missed_at = {}
             self._sent = {}
 
     def agreed(
@@ -76,11 +80,14 @@ class EarlyReferences:
         *,
         range_may_follow: bool = False,
         paused: bool = False,
+        frames: int | None = None,
     ) -> list[Reference]:
         """Record one pass's verses, in spoken order; return those now ready to send.
 
         ``range_may_follow``: the pass stops where its last verse could become a range, so
         that one waits. ``paused``: the speaker has stopped, so this pass is enough.
+        ``frames``: how much audio it heard; a verse the second model missed in exactly that
+        audio is not offered again.
 
         The first verse that is neither sent nor ready ends the list: those after it wait,
         so that none overtakes it. A pass that heard nothing usable is recorded too (no
@@ -90,7 +97,7 @@ class EarlyReferences:
         found = {reference_key(ref): ref for ref in references}
         self._streak = {key: self._streak.get(key, 0) + 1 for key in found}
         needed = 1 if paused else self.passes
-        open_key = next(reversed(found), None) if range_may_follow and not paused else None
+        open_key = next(reversed(found), None) if range_may_follow else None
         ready: list[Reference] = []
         for key, ref in found.items():
             if key in self._sent:
@@ -101,22 +108,29 @@ class EarlyReferences:
                 break
             if key == open_key and ref.verse_end is None:
                 break
+            if frames is not None and self._missed_at.get(key) == frames:
+                break
             ready.append(ref)
         return ready
 
     def waiting(self) -> bool:
         """Whether the last pass heard a verse that another pass could still get sent."""
-        return any(
-            key not in self._sent and self._tries.get(key, 0) < MAX_CONFIRM_TRIES
-            for key in self._streak
+        unsent = list(dropwhile(lambda key: key in self._sent, self._streak))
+        # As in agreed(): one given up on, or heard before one already sent, blocks the rest.
+        return (
+            bool(unsent)
+            and self._tries.get(unsent[0], 0) < MAX_CONFIRM_TRIES
+            and not any(key in self._sent for key in unsent)
         )
 
     def mark_sent(self, ref: Reference) -> None:
         self._sent[reference_key(ref)] = ref
 
-    def mark_unconfirmed(self, ref: Reference) -> None:
+    def mark_unconfirmed(self, ref: Reference, frames: int | None = None) -> None:
         key = reference_key(ref)
         self._tries[key] = self._tries.get(key, 0) + 1
+        if frames is not None:
+            self._missed_at[key] = frames
 
     def leave_to_final(self, ref: Reference) -> None:
         """Do not offer ``ref`` again: the sender refused it, as a recent duplicate."""
@@ -128,6 +142,7 @@ class EarlyReferences:
             return {}
         sent = self._sent
         self._utterance = None
+        self._streak = {}
         return sent
 
 

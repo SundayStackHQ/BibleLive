@@ -3,7 +3,7 @@
 They feed follow-along and, with early references on (``audio/early.py``), reference
 detection too. The rest of this text describes them with early references off; with them
 on, passes run whether or not follow-along is armed, each covers the whole utterance so
-far (``grow``), and the worker rests after each one (:class:`PassPacer`).
+far (``grow``), and the worker mostly rests after each one (:class:`PassPacer`).
 
 A final utterance can reach the server 10 to 14 s after the verse was first
 read aloud, so the server's follow-along hint comes late. While the server says

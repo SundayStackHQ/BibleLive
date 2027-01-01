@@ -11,7 +11,8 @@ utterances' finals report.
 - Passes are transcribed for real, with the live engine, and cached by their audio under
   ``<cache-dir>/early-passes`` (Kmynas) and ``early-passes-canary`` (the two-model check).
 - A final costs ``--final-rtf`` x its audio seconds; a pass ``--pass-rtf``; a second-model
-  check ``--check-rtf``. A pass takes the newest snapshot, never preempts, and rests after.
+  check ``--check-rtf``. A pass takes the newest snapshot, never preempts, and rests after
+  unless a verse waits to be agreed on; one taken in a pause does not wait for the rest.
   A final never waits for a rest, only for a pass already running.
 
 Columns: ``spoken`` = verses the finals report (chapter-only ones and ones picked from the
@@ -25,6 +26,7 @@ service the thread worked; ``wait`` = how long finals waited behind a pass, p95 
 ``lag_off`` / ``lag_on`` = median seconds from a gold reference's end to its arrival, without
 and with early references. Gold times are approximate (a lag can be negative), so compare
 the two; unlike ``saved`` they also show how late a verse is when its final comes at once.
+A range that was ``cut`` counts from when its first verse was sent.
 
 What reaches the server is replayed too, through the live sender's dedup window, with and
 without early references: ``lost`` = sent without them but not, as surely, with them;
@@ -288,8 +290,9 @@ def replay(
             ready = early.agreed(
                 number,
                 detector.peek(heard, language, item.start_s),
-                range_may_follow=detector.range_may_follow(heard, language),
+                range_may_follow=detector.range_may_follow(heard, language, paused),
                 paused=paused,
+                frames=len(frames),
             )
             if ready and check is not None:
                 if free >= item.close_s:
@@ -302,7 +305,7 @@ def replay(
                         ready, detector.peek(second, language, item.start_s, alternate=True)
                     )
                     if len(both) < len(ready):
-                        early.mark_unconfirmed(ready[len(both)])
+                        early.mark_unconfirmed(ready[len(both)], len(frames))
                     ready = both
             sender.now = free
             for ref in ready:
