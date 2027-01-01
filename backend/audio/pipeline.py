@@ -66,6 +66,15 @@ def early_references_on(config: AudioPipelineConfig) -> bool:
     return config.early_references and engine_models(config.stt_engine)[:1] == ["kmynas"]
 
 
+def pause_frames(config: AudioPipelineConfig) -> int:
+    """``early_pause_s`` in whole VAD frames, at least one unless it is 0 (off)."""
+    if not config.early_pause_s >= 0:  # also catches NaN
+        raise ValueError(f"early_pause_s must be >= 0, got {config.early_pause_s}")
+    if config.early_pause_s == 0:
+        return 0
+    return max(1, round(config.early_pause_s * 1000 / FRAME_DURATION_MS))
+
+
 def _model_label(model: str) -> str:
     """A Whisper model name as given, or ``<repo folder>@<commit>`` for a snapshot folder."""
     if not os.path.isdir(model):
@@ -163,6 +172,10 @@ class BibleLiveAudioProcessor:
         self._utterance_seq = 0  # VAD thread: bumped at each utterance start
         # VAD thread: (utterance, frames) of the last early-reference snapshot.
         self._last_snapshot = (0, 0)
+        # Silent frames after which a pause gets its own snapshot; 0 = never.
+        self._pause_frames = pause_frames(self.config) if early_on else 0
+        # Transcription thread: (utterance, frames) of the last pass and what it heard.
+        self._last_pass: tuple[tuple[int, int], Transcription] | None = None
         # Which utterance each queued final is, by the id of its frame list: set by the VAD
         # thread before the put, taken by the transcription thread (dict operations are atomic).
         self._final_utterances: dict[int, int] = {}
@@ -529,11 +542,31 @@ class BibleLiveAudioProcessor:
         if self._partial_schedule is None:  # partials off: the VAD loop does not call this
             return
         due = self._partial_schedule.due(self.segmenter, event)
-        if due and self._wants_partial():
+        if self._pause_starts(event):
+            self._last_snapshot = (self._utterance_seq, len(self.segmenter.speech_frames))
+            self._partial_mailbox.put(
+                PartialSnapshot(
+                    self._utterance_seq,
+                    self._capture_language,
+                    tuple(self.segmenter.speech_frames),
+                    paused=True,
+                )
+            )
+        elif due and self._wants_partial():
             snapshot = PartialSnapshot(
                 self._utterance_seq, self._capture_language, tuple(self.segmenter.speech_frames)
             )
             self._partial_mailbox.put(snapshot)
+
+    def _pause_starts(self, event: SegmentEvent | None) -> bool:
+        """Whether the speaker has just been silent for ``early_pause_s`` (VAD thread only)."""
+        return (
+            self._pause_frames > 0
+            and event is None
+            and self.segmenter.in_utterance
+            and self.segmenter.silent_frames == self._pause_frames
+            and self._capture_language in GGUF_LANGUAGES
+        )
 
     def _wants_partial(self) -> bool:
         """Whether a due snapshot of the open utterance is worth a pass (VAD thread only)."""
@@ -611,7 +644,8 @@ class BibleLiveAudioProcessor:
                 except Empty:
                     pacer = self._pass_pacer
                     rested = pacer is None or pacer.ready(time.monotonic())
-                    snapshot = self._partial_mailbox.take() if rested else None
+                    # One taken in a pause is worth a pass at once: the final is near.
+                    snapshot = self._partial_mailbox.take(paused_only=not rested)
                     if snapshot is not None:
                         started = time.monotonic()
                         try:
@@ -624,6 +658,8 @@ class BibleLiveAudioProcessor:
                             logger.debug("Partial transcript error", exc_info=True)
                         if pacer is not None:
                             pacer.ran(started, time.monotonic())
+                            if self._early is not None and self._early.waiting():
+                                pacer.hurry()
                         continue
                     try:
                         language, speech_frames = self.vad_queue.get(timeout=PARTIAL_POLL_S)
@@ -816,12 +852,19 @@ class BibleLiveAudioProcessor:
         audio = accumulator.audio_for(snapshot)
         if audio is None:
             return
+        key = (snapshot.utterance, len(snapshot.frames))
+        if snapshot.paused and self._last_pass is not None and self._last_pass[0] == key:
+            # The last pass already heard all of it; the pause only settles what it heard.
+            if self._early is not None:
+                self._send_early_references(self._early, snapshot, audio, self._last_pass[1])
+            return
         result = self.stt.transcribe_partial(audio, snapshot.language)
         if result is None:  # this engine takes no partials for this language (Whisper)
             return
         self.metrics.partials_transcribed += 1
         self.metrics.partial_audio_seconds += len(audio) / PCM_BYTES_PER_SECOND
         self.metrics.partial_transcription_ms += result.duration_ms
+        self._last_pass = None if result.failed else (key, result)
         usable = not result.failed and result.low_confidence_reason is None
         if not usable:
             self.metrics.partials_dropped += 1
@@ -843,11 +886,17 @@ class BibleLiveAudioProcessor:
         detector: UtteranceDetector = self._local.detector
         language, now = snapshot.language, time.time()
         found = detector.peek(result, language, now)
-        ready = early.agreed(snapshot.utterance, found)
+        ready = early.agreed(
+            snapshot.utterance,
+            found,
+            range_may_follow=detector.range_may_follow(result, language, snapshot.paused),
+            paused=snapshot.paused,
+            frames=len(snapshot.frames),
+        )
         if ready and len(self._stt_models) > 1:
             if not self.vad_queue.empty():
                 return  # a final is waiting: it comes first
-            ready = self._confirm_early(early, detector, ready, audio, language, now)
+            ready = self._confirm_early(early, detector, ready, snapshot, audio, now)
         if not ready:
             return
         sent: list[Reference] = []
@@ -870,11 +919,12 @@ class BibleLiveAudioProcessor:
         early: EarlyReferences,
         detector: UtteranceDetector,
         ready: list[Reference],
+        snapshot: PartialSnapshot,
         audio: bytes,
-        language: str,
         now: float,
     ) -> list[Reference]:
         """The leading verses of ``ready`` the second model reports too, for this audio."""
+        language = snapshot.language
         second = self.stt.transcribe_second(audio, language)
         if second is None:
             return []
@@ -882,7 +932,7 @@ class BibleLiveAudioProcessor:
         self.metrics.early_confirmation_ms += second.duration_ms
         confirmed = confirm(ready, detector.peek(second, language, now, alternate=True))
         if len(confirmed) < len(ready):
-            early.mark_unconfirmed(ready[len(confirmed)])
+            early.mark_unconfirmed(ready[len(confirmed)], len(snapshot.frames))
         return confirmed
 
     def _process_utterance(self, language: str, speech_frames: list[bytes]) -> None:

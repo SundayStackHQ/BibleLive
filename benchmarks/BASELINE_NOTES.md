@@ -773,6 +773,47 @@ chunks against whole-utterance passes every 1.0 s: GTX 1070 3.94 -> 2.91 s, lapt
 4.04 -> 3.14 s, laptop CPU 4.18 -> 3.98 s (18-19 hints, so indicative only). The shipped
 0.5 s schedule was not measured.
 
+## Early references: 16 services, ranges and pauses (2027-01-01)
+
+All 16 services on Windows (Ryzen 5800X, GTX 1070), before = ec6a8dc, after = with the range
+rule and the pause pass. The computers' rates are put in by hand, as above. Some cached
+passes were made while the PC was unstable (damaged files were found and redone), so
+re-transcribe a service or two before leaning on small differences.
+
+| Computer (pass / final / check rate) | | Sent early | Cut | Wrong | Extra on screen | Busy | Finals wait, max |
+|---|---|---|---|---|---|---|---|
+| Laptop CPU, Kmynas (0.21 / 0.21 / -) | before | 107 of 177 | 1 | 1 | 3 | 76% | 2.5 s |
+| | after | 118 of 177 | 0 | 1 | 1 | 77% | 2.4 s |
+| Laptop GPU, two models (0.11 / 0.18 / 0.07) | before | 94 of 190 | 4 | 0 | 6 | 68% | 1.25 s |
+| | after | 93 of 190 | 1 | 0 | 3 | 69% | 1.25 s |
+| GTX 1070, two models (0.035 / 0.09 / 0.055) | before | 123 of 190 | 5 | 0 | 12 | 37% | 0.5 s |
+| | after | 116 of 190 | 2 | 0 | 9 | 37% | 0.5 s |
+
+Nothing lost or out of order in any run, and `run_benchmark.py` is unchanged on both tiers
+(CPU 176 TP / 11 FN, two models 183 / 4). Median arrival after the reference was said, early
+references off -> on: laptop CPU 2.3 -> -0.7 s, laptop GPU 2.0 -> -0.4 s, GTX 1070
+1.1 -> -1.7 s (gold times are approximate, so read the difference). `saved` has a median near 0 on the laptop GPU because
+half the verses end their sentence, where the final comes at once anyway.
+
+- The laptop CPU's "wrong" one is right: Isaiah 45:18 was said and heard early, and the
+  finished utterance misheard it as 65:18.
+- Cuts left: 1 John 5:20-21 ("nuo dvidešimtos eilutės ir dvidešim pirma") and, on the GTX
+  1070, James 4:13-14 ("trylikta eilutė, trylikta, keturiolikta"), which nothing announces.
+- The range rule alone cost the laptop GPU 5 early verses; the pause pass and skipping the
+  rest while a verse waits won nearly all of them back.
+- A range already announced ("nuo 5", "5 iki") waits through a pause too. No service had a
+  verse cut that way, but a pause there would have sent it; the cost is 0 / 1 / 2 early verses.
+- Not solved: a pause inside a number ("dvidešimt ... antra") sends the smaller verse until
+  the final. Holding every open number through a pause would cost about 5 early verses a tier.
+
+Tried in a simulation of the same runs and not adopted:
+
+- Holding every verse until words follow it: fixed no more cuts, later than the rule.
+- One pass being enough once words follow the verse: 2 more early on the laptop GPU, but 6
+  extra on screen instead of 2.
+- Using the pause pass as the final when no speech follows: only about a tenth of the finals
+  qualify (453 of 4,758), and no more verses came early.
+
 ## Re-check on new recordings
 
 These were fitted and measured on the same 14 services, so their gains are

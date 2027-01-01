@@ -3,7 +3,7 @@
 They feed follow-along and, with early references on (``audio/early.py``), reference
 detection too. The rest of this text describes them with early references off; with them
 on, passes run whether or not follow-along is armed, each covers the whole utterance so
-far (``grow``), and the worker rests after each one (:class:`PassPacer`).
+far (``grow``), and the worker mostly rests after each one (:class:`PassPacer`).
 
 A final utterance can reach the server 10 to 14 s after the verse was first
 read aloud, so the server's follow-along hint comes late. While the server says
@@ -106,6 +106,10 @@ class PassPacer:
     def ready(self, now: float) -> bool:
         return now >= self._ready_at
 
+    def hurry(self) -> None:
+        """Skip the rest: a verse just heard only waits for the next pass to agree."""
+        self._ready_at = float("-inf")
+
 
 @dataclass(frozen=True)
 class PartialSnapshot:
@@ -114,6 +118,8 @@ class PartialSnapshot:
     utterance: int  # the caller's sequence number, bumped at each utterance start
     language: str
     frames: tuple[bytes, ...]
+    # Taken a moment into a pause (early references): all that was said so far is in it.
+    paused: bool = False
 
 
 class PartialMailbox:
@@ -134,9 +140,14 @@ class PartialMailbox:
             self._waiting = snapshot
             return replaced
 
-    def take(self) -> PartialSnapshot | None:
-        """Remove and return the waiting snapshot, or None."""
+    def take(self, paused_only: bool = False) -> PartialSnapshot | None:
+        """Remove and return the waiting snapshot, or None.
+
+        ``paused_only`` leaves one not taken in a pause where it is.
+        """
         with self._lock:
+            if paused_only and self._waiting is not None and not self._waiting.paused:
+                return None
             snapshot, self._waiting = self._waiting, None
             return snapshot
 

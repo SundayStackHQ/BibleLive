@@ -211,9 +211,12 @@ Options:
                           two passes agree on it; only with kmynas or
                           kmynas+canary (default: on). See "Early references"
   --early-interval-s S    Utterance time between those passes (default: 0.5)
-  --early-min-s S         No such pass until the utterance is this long (default: 1)
+  --early-min-s S         No such pass until the utterance is this long, or
+                          pauses (default: 1)
   --early-rest X          Idle time after such a pass, times its length; raise it
                           if a slow PC struggles (default: 0.5)
+  --early-pause-s S       This long into a pause, one pass is enough to send a
+                          verse (default: 0.3; 0 = off)
   --partial-transcripts on|off
                           Post transcripts of the utterance still being spoken,
                           for follow-along, while the server has it armed (default: on)
@@ -345,6 +348,14 @@ report exactly the same one. One pass is not enough, since a number still being 
 reads as a smaller one. In two-model mode Canary must also hear that verse in the same
 audio before it is sent.
 
+A single verse also waits while the words stop where a range could go on ("nuo 5", "16 ir"),
+so that John 6:5-9 is not sent as John 6:5 first. A range added after a complete citation
+("13 eilutė ... 13, 14") can still be. Once the speaker has paused for 0.3 s
+(`--early-pause-s`), a number is taken as finished: the verse needs neither those next words
+nor a second pass, unless a range was already announced ("nuo 5", "5 iki"). A speaker who
+pauses inside a number ("dvidešimt ... antra") can still get the smaller verse on screen
+until the sentence ends.
+
 The finished utterance is still transcribed and parsed as before. It sends what was not
 sent early, does not repeat what was, and sends a verse again only when it is surer of it.
 A verse is never sent early while one spoken before it still waits for the end, so the last
@@ -354,7 +365,8 @@ sentence. A chapter without a verse, and a verse recognised from the words read 
 always wait for the end.
 
 After each pass the pipeline rests for half as long as the pass took (`--early-rest`), so a
-slow computer runs fewer passes and keeps room for OBS and the display. English (Whisper)
+slow computer runs fewer passes and keeps room for OBS and the display. It skips the rest
+in a pause, and while a verse only waits for the next pass to agree. English (Whisper)
 has no early references. Turn them off with `--early-references off`.
 
 #### Follow-along

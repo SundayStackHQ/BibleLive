@@ -5,6 +5,7 @@ pipeline's use of them. No speech model, ffmpeg, GPU or network: transcripts are
 """
 
 import copy
+from dataclasses import replace as changed
 from types import SimpleNamespace
 
 import pytest
@@ -14,8 +15,8 @@ from audio.config import AudioPipelineConfig
 from audio.detector import UtteranceDetector
 from audio.early import MAX_CONFIRM_TRIES, EarlyReferences, confirm, outranks
 from audio.metrics import PipelineMetrics
-from audio.partials import PartialScheduler, PartialSnapshot, PassPacer
-from audio.pipeline import early_references_on
+from audio.partials import PartialMailbox, PartialScheduler, PartialSnapshot, PassPacer
+from audio.pipeline import early_references_on, pause_frames
 from audio.segmenter import Segmenter
 from audio.sender import ReferenceSender
 from audio.stt import Transcription
@@ -55,6 +56,76 @@ def test_a_number_still_being_spoken_is_not_sent():
     assert early.agreed(1, [_ref(20)]) == []
     assert early.agreed(1, [_ref(22)]) == []
     assert _names(early.agreed(1, [_ref(22)])) == ["John 3:22"]
+
+
+def test_a_verse_that_may_become_a_range_waits():
+    early = EarlyReferences()
+    early.agreed(1, [_ref()], range_may_follow=True)
+    assert early.agreed(1, [_ref()], range_may_follow=True) == []
+    assert _names(early.agreed(1, [_ref()])) == ["John 3:16"]  # the words after it came
+
+
+def test_only_the_last_verse_waits_for_a_range_and_a_whole_range_does_not():
+    early = EarlyReferences()
+    verses = [_ref(16), _ref(20)]
+    early.agreed(1, verses, range_may_follow=True)
+    assert _names(early.agreed(1, verses, range_may_follow=True)) == ["John 3:16"]
+    early.agreed(2, [_ref(16, 18)], range_may_follow=True)
+    assert _names(early.agreed(2, [_ref(16, 18)], range_may_follow=True)) == ["John 3:16-18"]
+
+
+@pytest.mark.parametrize(
+    ("text", "open_"),
+    [
+        ("Jono šeštas skyrius nuo penktos", True),
+        ("Jono šeštas skyrius nuo penktos eilutės", True),
+        ("Jono šeštas skyrius nuo penktos iki", True),
+        ("Jono šeštas skyrius penkta", True),
+        ("Jono šeštas skyrius penkta eilutė ir dvi", True),
+        ("Judo laiško dvidešimto skyriaus", True),
+        ("Jono šeštas skyrius penkta eilutė", False),
+        ("Jono šeštas skyrius penkta eilutė sako", False),
+        ("Jono šeštas skyrius nuo penktos eilutės, kur Jėzus", False),
+        ("", False),
+    ],
+)
+def test_where_a_range_may_follow(text, open_):
+    assert StreamingParser(language="lt").parser.range_may_follow(text) is open_
+
+
+@pytest.mark.parametrize(
+    ("text", "open_"),
+    [
+        ("Jono šeštas skyrius nuo penktos", True),
+        ("Jono šeštas skyrius nuo penktos eilutės", True),
+        ("Jono šeštas skyrius nuo penktos iki", True),
+        ("Jono šeštas skyrius penkta ir", True),
+        ("Jono šeštas skyrius penkta", False),
+        ("Jono šeštas skyrius nuo penktos iki devintos", False),
+        ("Jono šeštas skyrius nuo penktos ir šešta eilutė", False),
+    ],
+)
+def test_in_a_pause_only_an_announced_range_may_follow(text, open_):
+    parser = StreamingParser(language="lt").parser
+    assert parser.range_may_follow(text, paused=True) is open_
+
+
+def test_waiting_ends_once_a_verse_is_sent_or_given_up_on():
+    early = EarlyReferences()
+    assert not early.waiting()
+    early.agreed(1, [_ref()])
+    assert early.waiting()
+    early.mark_sent(_ref())
+    assert not early.waiting()
+    early.agreed(1, [_ref(14), _ref()])  # heard before one already sent: never sent
+    assert not early.waiting()
+    early.agreed(2, [_ref(), _ref(20)])
+    assert early.waiting()
+    early.leave_to_final(_ref())  # it blocks the one after it too
+    assert not early.waiting()
+    early.agreed(3, [_ref()])
+    early.close(3)
+    assert not early.waiting()
 
 
 def test_a_growing_range_is_a_different_verse():
@@ -214,6 +285,14 @@ def test_the_pacer_rests_in_proportion_to_the_pass():
 def test_a_bad_rest_is_refused(rest):
     with pytest.raises(ValueError, match="rest"):
         PassPacer(rest)
+
+
+def test_the_pacer_can_be_hurried():
+    pacer = PassPacer(2.0)
+    pacer.ran(10.0, 11.0)
+    assert not pacer.ready(11.0)
+    pacer.hurry()
+    assert pacer.ready(11.0)
 
 
 @pytest.mark.parametrize(
@@ -489,6 +568,134 @@ def test_the_worker_rests_after_a_pass_but_takes_a_final():
     proc._transcription_loop()
     assert calls == ["pass", "final"]
     assert proc._partial_mailbox.take() is not None  # it was left waiting
+
+
+def test_the_first_verse_of_a_range_still_being_said_waits():
+    """ "nuo 16" heard twice, then "iki 18": only the range goes out."""
+    start = "Evangelija pagal Joną 3 skyrius nuo 16"
+    whole = f"{start} iki 18 eilutės, sako"
+    proc = _processor(_Stt([_said(start), _said(start), _said(whole), _said(whole)]))
+    for n in range(3):
+        _pass(proc, 100 + 20 * n)
+        assert _queued(proc) == []
+    _pass(proc, 160)
+    assert _queued(proc) == [("John 3:16-18", "high")]
+
+
+def test_a_pause_needs_no_second_pass_and_transcribes_nothing_again():
+    start = "Evangelija pagal Joną 3 skyrius 16"
+    stt = _Stt([_said(start)])
+    proc = _processor(stt)
+    _pass(proc, 100)
+    assert _queued(proc) == []
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 100), paused=True))
+    assert [name for name, _ in _queued(proc)] == ["John 3:16"]
+    assert stt.partials == []
+    assert proc.metrics.partials_transcribed == 1
+
+
+@pytest.mark.parametrize("end", ["nuo 16", "nuo 16 eilutės", "nuo 16 iki", "16 eilutė ir"])
+def test_an_announced_range_waits_through_a_pause(end):
+    proc = _processor(_Stt([_said(f"Evangelija pagal Joną 3 skyrius {end}")]))
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 100), paused=True))
+    assert _queued(proc) == []
+
+
+def test_a_pause_does_not_ask_the_second_model_about_the_same_audio_again():
+    stt = _Stt([_said(JOHN)] * 3, seconds=[_said("Jonas trys"), _said(JOHN)])
+    proc = _processor(stt, engine="kmynas+canary")
+    _pass(proc, 100)
+    _pass(proc, 120)
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 120), paused=True))
+    assert stt.second_calls == 1
+    _pass(proc, 140)
+    assert _queued(proc) == [("John 3:16", "high")]
+
+
+def test_a_failed_pass_or_another_utterance_is_not_reused_in_a_pause():
+    stt = _Stt([changed(_said(""), failed=True), _said("Evangelija"), _said(JOHN)])
+    proc = _processor(stt)
+    _pass(proc, 100)
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 100), paused=True))
+    proc._process_partial(PartialSnapshot(2, "lt", tuple([VOICED] * 100), paused=True))
+    assert stt.partials == []
+    assert [name for name, _ in _queued(proc)] == ["John 3:16"]
+
+
+def test_a_pause_in_a_language_the_model_does_not_take_gets_no_snapshot():
+    proc = _processor(_Stt())
+    proc._capture_language = "en"
+    _run_vad(proc, [VOICED] * 20 + [SILENT] * 12)
+    assert proc._partial_mailbox.take() is None
+
+
+def test_a_pause_with_new_audio_is_transcribed():
+    proc = _processor(_Stt([_said("Evangelija"), _said(JOHN)]))
+    _pass(proc, 100)
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 120), paused=True))
+    assert [name for name, _ in _queued(proc)] == ["John 3:16"]
+
+
+def test_a_pause_gets_one_snapshot_and_zero_turns_it_off():
+    proc = _processor(_Stt())
+    _run_vad(proc, [VOICED] * 35 + [SILENT] * 9)
+    assert not proc._partial_mailbox.take().paused  # 0.3 s is ten frames
+    _run_vad(proc, [SILENT])
+    snapshot = proc._partial_mailbox.take()
+    assert (snapshot.paused, len(snapshot.frames)) == (True, 35)
+    _run_vad(proc, [SILENT] * 30)
+    assert proc._partial_mailbox.take() is None
+    off = _processor(_Stt(), early_pause_s=0.0)
+    _run_vad(off, [VOICED] * 20 + [SILENT] * 12)
+    assert off._partial_mailbox.take() is None
+
+
+@pytest.mark.parametrize("pause", [-0.1, float("nan")])
+def test_a_bad_pause_is_refused(pause):
+    with pytest.raises(ValueError, match="early_pause_s"):
+        pause_frames(AudioPipelineConfig(early_pause_s=pause))
+
+
+def test_a_pause_snapshot_does_not_wait_for_the_rest():
+    mailbox = PartialMailbox()
+    mailbox.put(PartialSnapshot(1, "lt", (VOICED,)))
+    assert mailbox.take(paused_only=True) is None
+    assert mailbox.take() is not None
+    mailbox.put(PartialSnapshot(1, "lt", (VOICED,), paused=True))
+    assert mailbox.take(paused_only=True) is not None
+
+
+@pytest.mark.parametrize(
+    ("heard", "paused", "passes"), [(JOHN, False, 2), ("vienas", False, 1), ("vienas", True, 2)]
+)
+def test_the_worker_skips_the_rest_for_a_waiting_verse_or_a_pause(heard, paused, passes):
+    calls: list[str] = []
+    proc = _processor(None, early_rest=1000.0)
+
+    class _Worker(_Stt):
+        def transcribe_partial(self, pcm, language):  # noqa: ARG002
+            calls.append("pass")
+            if len(calls) == 1:
+                frames = tuple([VOICED] * 80)
+                proc._partial_mailbox.put(PartialSnapshot(1, "lt", frames, paused))
+            return _said(heard)
+
+    proc.stt = _Worker()
+    proc._init_thread_local_parsers = lambda: None
+    proc._pass_pacer.ran = lambda started, ended: PassPacer.ran(
+        proc._pass_pacer, started, ended + 1.0
+    )
+    real_get = proc.vad_queue.get
+
+    def get(block=True, timeout=None):  # noqa: ARG001
+        if block:  # no final and no pass to run: stop the worker
+            proc.is_running = False
+        return real_get(block=False)
+
+    proc.vad_queue.get = get
+    proc._partial_mailbox.put(PartialSnapshot(1, "lt", tuple([VOICED] * 60)))
+    proc._transcription_loop()
+    assert len(calls) == passes
 
 
 # ---------------------------------------------------------------------------

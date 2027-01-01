@@ -135,12 +135,23 @@ PARTIAL_ARGUMENTS: list[tuple[str, str, Callable[[str], Any], str]] = [
         "on it (Kmynas engines only)",
     ),
     ("--early-interval-s", "early_interval_s", float, "utterance time between those passes"),
-    ("--early-min-s", "early_min_s", float, "no such pass until the utterance is this long"),
+    (
+        "--early-min-s",
+        "early_min_s",
+        float,
+        "no such pass until the utterance is this long, or pauses",
+    ),
     (
         "--early-rest",
         "early_rest",
         float,
         "idle time after such a pass, times its length; higher is easier on a slow PC",
+    ),
+    (
+        "--early-pause-s",
+        "early_pause_s",
+        float,
+        "this long into a pause one pass is enough to send a verse; 0 turns that off",
     ),
     (
         "--partial-transcripts",
