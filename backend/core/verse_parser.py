@@ -402,6 +402,29 @@ class ReferenceParser:
             toks = self._postprocess_fn(toks)
         return toks
 
+    def range_may_follow(self, text: str) -> bool:
+        """Whether ``text``, speech still going on, stops where a verse range could go on.
+
+        True when it ends in a number ("3 skyrius 16"), in a word that joins two verses or
+        the first word after one ("16 eilutė ir ..."), in "nuo 16 eilutės", or in a chapter
+        word ("Judo laiško 20 skyriaus", a one-chapter book's verse). Early references
+        (``audio/early.py``) then wait for the next words before sending a single verse.
+        """
+        toks = self._tokenize_fn(text)  # as spoken: postprocessing moves the verse word
+        if not toks:
+            return False
+        last = toks[-1]
+        joiners = self._range_words | self._and_words | self._verse_intro_words
+        if isinstance(last, int) or last in joiners or last in self._chapter_words:
+            return True
+        if last in self._verse_words:
+            return any(t in self._verse_intro_words for t in toks[-6:])
+        return (
+            len(toks) > 2
+            and toks[-2] in joiners
+            and (isinstance(toks[-3], int) or toks[-3] in self._verse_words)
+        )
+
     # ---- helpers ----------------------------------------------------------
     @staticmethod
     def _is_num(toks: list[Token], k: int) -> bool:

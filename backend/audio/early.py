@@ -13,6 +13,13 @@ One pass is not enough. A number still being spoken reads as a smaller one ("dvi
 of "dvidešimt antra"), and a range as its first verse; on three services, sending on the
 first pass gave about 10 wrong or cut references in 51, two passes gave none.
 
+Two passes half a second apart still agree on the first verse of a range said slowly. So
+a single verse also waits while the text stops where a range could go on ("nuo 5", "16 ir";
+``ReferenceParser.range_may_follow``).
+
+A pause settles both: the speaker has finished the number, and no new audio comes for a
+second pass to agree on. A snapshot taken ``early_pause_s`` into it needs no second pass.
+
 Order matters too: with auto-approve on, the last verse sent is the one on screen. So a
 verse is never sent early while one spoken before it still waits for the final.
 
@@ -62,8 +69,18 @@ class EarlyReferences:
             self._tries = {}
             self._sent = {}
 
-    def agreed(self, utterance: int, references: Sequence[Reference]) -> list[Reference]:
+    def agreed(
+        self,
+        utterance: int,
+        references: Sequence[Reference],
+        *,
+        range_may_follow: bool = False,
+        paused: bool = False,
+    ) -> list[Reference]:
         """Record one pass's verses, in spoken order; return those now ready to send.
+
+        ``range_may_follow``: the pass stops where its last verse could become a range, so
+        that one waits. ``paused``: the speaker has stopped, so this pass is enough.
 
         The first verse that is neither sent nor ready ends the list: those after it wait,
         so that none overtakes it. A pass that heard nothing usable is recorded too (no
@@ -72,16 +89,27 @@ class EarlyReferences:
         self._sync(utterance)
         found = {reference_key(ref): ref for ref in references}
         self._streak = {key: self._streak.get(key, 0) + 1 for key in found}
+        needed = 1 if paused else self.passes
+        open_key = next(reversed(found), None) if range_may_follow and not paused else None
         ready: list[Reference] = []
         for key, ref in found.items():
             if key in self._sent:
                 if ready:  # now heard before a verse already sent: too late to go first
                     return []
                 continue
-            if self._streak[key] < self.passes or self._tries.get(key, 0) >= MAX_CONFIRM_TRIES:
+            if self._streak[key] < needed or self._tries.get(key, 0) >= MAX_CONFIRM_TRIES:
+                break
+            if key == open_key and ref.verse_end is None:
                 break
             ready.append(ref)
         return ready
+
+    def waiting(self) -> bool:
+        """Whether the last pass heard a verse that another pass could still get sent."""
+        return any(
+            key not in self._sent and self._tries.get(key, 0) < MAX_CONFIRM_TRIES
+            for key in self._streak
+        )
 
     def mark_sent(self, ref: Reference) -> None:
         self._sent[reference_key(ref)] = ref

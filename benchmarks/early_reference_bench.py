@@ -22,6 +22,9 @@ than the final; ``wrong`` = reported by no final nearby; ``resent`` = sent again
 final was surer; ``gold`` = early ones matching a gold reference; ``busy`` = share of the
 service the thread worked; ``wait`` = how long finals waited behind a pass, p95 and max.
 ``cut`` and ``wrong`` ones are listed: read them before calling a change good.
+``lag_off`` / ``lag_on`` = median seconds from a gold reference's end to its arrival, without
+and with early references. Gold times are approximate (a lag can be negative), so compare
+the two; unlike ``saved`` they also show how late a verse is when its final comes at once.
 
 What reaches the server is replayed too, through the live sender's dedup window, with and
 without early references: ``lost`` = sent without them but not, as surely, with them;
@@ -37,6 +40,7 @@ Usage (the CPU tier; for the GPU tier add ``--canary-model`` and use its rates):
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import statistics
 import sys
@@ -63,6 +67,7 @@ from audio.early import EarlyReferences, confirm, outranks, send_final  # noqa: 
 from audio.ensemble import CONFIDENCE_RANK, reference_key  # noqa: E402
 from audio.metrics import PipelineMetrics  # noqa: E402
 from audio.partials import PartialScheduler, PassPacer  # noqa: E402
+from audio.pipeline import pause_frames  # noqa: E402
 from audio.segmenter import FRAME_DURATION_MS, Segmenter  # noqa: E402
 from audio.sender import ReferenceSender  # noqa: E402
 from audio.stt import Transcription  # noqa: E402
@@ -89,12 +94,12 @@ GOLD_TOLERANCE_S = 30.0
 
 @dataclass
 class Utterance:
-    """A closed utterance: its snapshots (time, frames so far) and its final."""
+    """A closed utterance: its snapshots (time, frames so far, paused) and its final."""
 
     start_s: float
     close_s: float
     audio_s: float
-    snapshots: list[tuple[float, list[bytes]]]
+    snapshots: list[tuple[float, list[bytes], bool]]  # the flag: taken in a pause
     final: Transcription
 
 
@@ -123,6 +128,7 @@ class Result:
     passes: int = 0
     checks: int = 0
     extra: int = 0
+    lags: list[tuple[float | None, float | None]] = field(default_factory=list)
     lost: list[str] = field(default_factory=list)
     order: list[str] = field(default_factory=list)
 
@@ -143,6 +149,16 @@ class SimulatedSender(ReferenceSender):
             return False
         self.delivered.append((self.now, ref))
         return True
+
+
+def gold_lag(gold: bench.GoldItem, sender: SimulatedSender) -> float | None:
+    """Seconds from the end of ``gold`` to when its first verse was sent; None if it was not."""
+    verse = (gold.book, gold.chapter, gold.verse_start)
+    for t_s, ref in sender.delivered:
+        lag = t_s - gold.t_end_s
+        if (ref.book, ref.chapter, ref.verse_start) == verse and abs(lag) <= GOLD_TOLERANCE_S:
+            return lag
+    return None
 
 
 def compare_delivery(
@@ -189,7 +205,8 @@ def utterances(
     scheduler = PartialScheduler.for_early_references(config)
     transcripts, units = iter(cached["transcripts"]), iter(cached["units"])
     out: list[Utterance] = []
-    snapshots: list[tuple[float, list[bytes]]] = []
+    snapshots: list[tuple[float, list[bytes], bool]] = []
+    pause = pause_frames(config)
     start_s, audio_t = 0.0, first * FRAME_S
 
     def close(event: Any, close_s: float, end_s: float) -> None:
@@ -212,11 +229,12 @@ def utterances(
             snapshots = []
         elif event is not None:
             close(event, audio_t, audio_t - event.trailing_silent_frames * FRAME_S)
-        # As pipeline._wants_partial: only a snapshot that holds new audio.
-        if scheduler.due(segmenter, event) and (
-            not snapshots or len(segmenter.speech_frames) > len(snapshots[-1][1])
-        ):
-            snapshots.append((audio_t, list(segmenter.speech_frames)))
+        due = scheduler.due(segmenter, event)
+        # As pipeline._offer_partial: one a moment into a pause, others only with new audio.
+        if pause and event is None and segmenter.in_utterance and segmenter.silent_frames == pause:
+            snapshots.append((audio_t, list(segmenter.speech_frames), True))
+        elif due and (not snapshots or len(segmenter.speech_frames) > len(snapshots[-1][1])):
+            snapshots.append((audio_t, list(segmenter.speech_frames), False))
     event = segmenter.flush()
     if event is not None:
         close(event, last * FRAME_S, last * FRAME_S)
@@ -250,8 +268,9 @@ def replay(
     for number, item in enumerate(items):
         detector.select_parser(language)
         times: dict[tuple, tuple[float, Reference]] = {}
-        for i, (due, frames) in enumerate(item.snapshots):
-            begin = max(due, free, ready_at)
+        last: tuple[int, Transcription] | None = None  # the last pass: frames, what it heard
+        for i, (due, frames, paused) in enumerate(item.snapshots):
+            begin = max(due, free) if paused else max(due, free, ready_at)
             newer = item.snapshots[i + 1][0] if i + 1 < len(item.snapshots) else float("inf")
             if begin >= newer or begin >= item.close_s:
                 continue  # replaced in the mailbox by a newer one, or dropped at the close
@@ -259,10 +278,19 @@ def replay(
             audio_s = len(frames) * FRAME_S
             if audio_s < 0.5:
                 continue  # the speech models skip such audio
-            heard = run(audio, transcribe)
-            free = begin + pass_rtf * audio_s
-            result.passes += 1
-            ready = early.agreed(number, detector.peek(heard, language, item.start_s))
+            if paused and last is not None and last[0] == len(frames):
+                heard, free = last[1], begin  # the last pass already heard all of it
+            else:
+                heard = run(audio, transcribe)
+                last = (len(frames), heard)
+                free = begin + pass_rtf * audio_s
+                result.passes += 1
+            ready = early.agreed(
+                number,
+                detector.peek(heard, language, item.start_s),
+                range_may_follow=detector.range_may_follow(heard, language),
+                paused=paused,
+            )
             if ready and check is not None:
                 if free >= item.close_s:
                     ready = []  # the final is waiting: it comes first
@@ -284,7 +312,7 @@ def replay(
                 early.mark_sent(ref)
                 times[reference_key(ref)] = (free, ref)
             result.busy_s += free - begin
-            ready_at = pacer.ran(begin, free)
+            ready_at = float("-inf") if early.waiting() else pacer.ran(begin, free)
         sent_early = early.close(number)
         sent_by_utterance.append(times)
 
@@ -303,6 +331,7 @@ def replay(
         finals.append((plain_free, [r for r in found if r.verse_start is not None]))
 
     result.extra = len(sender.delivered) - len(plain.delivered)
+    result.lags = [(gold_lag(g, plain), gold_lag(g, sender)) for g in gold]
 
     for number, times in enumerate(sent_by_utterance):
         arrival, found = finals[number]
@@ -352,11 +381,14 @@ def summarize(results: Sequence[Result]) -> dict[str, Any]:
     every = [s.saved_s for s in sent if s.saved_s is not None]
     waits = [w for r in results for w in r.waits]
     span_s = sum(r.span_s for r in results)
+    lags = [(off, on) for r in results for off, on in r.lags if off is not None and on is not None]
     return {
         "spoken": len(every),
         "early": kinds["early"],
         "saved_early_p50": round(statistics.median(early), 2) if early else None,
         "saved_all_p50": round(statistics.median(every), 2) if every else None,
+        "lag_off": round(statistics.median(off for off, _ in lags), 2) if lags else None,
+        "lag_on": round(statistics.median(on for _, on in lags), 2) if lags else None,
         "later": kinds["later"],
         "cut": kinds["cut"],
         "wrong": kinds["wrong"],
@@ -391,6 +423,8 @@ def main() -> int:
     add_partial_arguments(ap)
     ap.add_argument("--out", required=True, help="JSON output; never overwritten")
     args = ap.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):  # Lithuanian text, on a Windows console too
+        sys.stdout.reconfigure(encoding="utf-8")
 
     config = AudioPipelineConfig(control_enabled=False)
     config.whisper_device = args.device or config.whisper_device
@@ -484,7 +518,7 @@ def main() -> int:
         "config": {k: v for k, v in vars(args).items() if k != "out"},
         "early": {
             name: getattr(config, name)
-            for name in ("early_interval_s", "early_min_s", "early_rest")
+            for name in ("early_interval_s", "early_min_s", "early_rest", "early_pause_s")
         },
         "totals": total,
         "recordings": [

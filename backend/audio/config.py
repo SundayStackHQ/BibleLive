@@ -50,6 +50,8 @@ class AudioPipelineConfig:
     # Idle time after each pass, as a multiple of how long it took. This paces a slow PC:
     # its passes come less often, and leave room for the finals, OBS and the display.
     early_rest: float = 0.5
+    # This long into a pause, one pass is enough: the speaker finished what they were saying.
+    early_pause_s: float = 0.3  # 0 = off
     # How often the pipeline reports its health to the server (seconds; 0
     # disables). The server treats the pipeline as offline after missing three.
     heartbeat_interval: float = 5.0

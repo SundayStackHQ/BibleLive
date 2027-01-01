@@ -18,7 +18,7 @@ from audio.detector import UtteranceDetector
 from audio.early import EarlyReferences
 from audio.metrics import PipelineMetrics
 from audio.partials import PartialMailbox, PartialScheduler, PartialTranscript, PassPacer
-from audio.pipeline import BibleLiveAudioProcessor, early_references_on
+from audio.pipeline import BibleLiveAudioProcessor, early_references_on, pause_frames
 from audio.segmenter import FRAME_DURATION_MS, Segmenter
 from audio.stt_gguf import engine_models
 
@@ -73,6 +73,8 @@ def make_processor(**overrides: Any) -> BibleLiveAudioProcessor:
         "_early": EarlyReferences() if early_on else None,
         "_pass_pacer": PassPacer(config.early_rest) if early_on else None,
         "_last_snapshot": (0, 0),
+        "_pause_frames": pause_frames(config) if early_on else 0,
+        "_last_pass": None,
         "_final_utterances": {},
         "_partial_schedule": schedule,
         "_partial_mailbox": PartialMailbox(),

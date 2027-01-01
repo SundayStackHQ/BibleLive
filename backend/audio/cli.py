@@ -143,6 +143,12 @@ PARTIAL_ARGUMENTS: list[tuple[str, str, Callable[[str], Any], str]] = [
         "idle time after such a pass, times its length; higher is easier on a slow PC",
     ),
     (
+        "--early-pause-s",
+        "early_pause_s",
+        float,
+        "this long into a pause one pass is enough to send a verse; 0 turns that off",
+    ),
+    (
         "--partial-transcripts",
         "partial_transcripts",
         _flag,

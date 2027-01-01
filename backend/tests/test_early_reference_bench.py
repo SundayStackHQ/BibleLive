@@ -26,7 +26,7 @@ FRAME = b"\x00" * 960
 
 def _utterance(final, start=0.0, passes=4) -> Utterance:
     """Passes due 1 s apart from ``start`` + 1; closes 5 s after ``start``."""
-    snapshots = [(start + n, [FRAME] * (33 * n)) for n in range(1, passes + 1)]
+    snapshots = [(start + n, [FRAME] * (33 * n), False) for n in range(1, passes + 1)]
     return Utterance(start, start + 5.0, 5.0, snapshots, Transcription(final, 0.0))
 
 
@@ -114,6 +114,26 @@ def test_the_rest_after_a_pass_thins_the_passes_but_not_the_final():
     result = _replay([_utterance(JOHN)], {}, rates=(0.5, 0.1, 0.0), rest=4.0)
     assert result.passes == 2
     assert result.waits == [0.0]
+
+
+def test_in_a_pause_the_last_pass_is_enough():
+    item = _utterance(JOHN, passes=3)
+    item.snapshots.append((3.4, [FRAME] * 99, True))
+    result = _replay([item], {99: JOHN}, rates=(0.1, 0.1, 0.0))
+    [sent] = result.sent
+    assert (sent.kind, sent.t_s) == ("early", 3.4)
+    assert result.passes == 3  # what it heard is not transcribed again
+
+
+def test_a_verse_waiting_to_be_agreed_on_skips_the_rest():
+    result = _replay([_utterance(JOHN)], {33: JOHN, 66: JOHN}, rates=(0.5, 0.1, 0.0), rest=4.0)
+    assert [s.t_s for s in result.sent if s.kind == "early"] == [2.99]
+
+
+def test_lag_is_measured_from_when_the_gold_reference_was_said():
+    gold = [GoldItem("synthetic", 1.0, 2.0, JOHN, "John", 3, 16, None)]
+    summary = summarize([_replay([_utterance(JOHN)], {66: JOHN, 99: JOHN}, gold=gold)])
+    assert (summary["lag_off"], summary["lag_on"]) == (3.5, 1.0)
 
 
 def test_a_verse_the_second_model_does_not_hear_waits_for_the_final():

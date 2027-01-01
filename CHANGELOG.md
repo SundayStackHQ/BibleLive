@@ -21,6 +21,8 @@ to the same release.
   Canary only when both models hear it. With auto-approve on, it goes on screen that much
   sooner. On a slower computer this happens less often. To turn it off, add
   `--early-references off` to **Extra audio arguments**.
+- A passage such as John 6:5-9 is now rarely sent as John 6:5 first: while the sentence
+  stops where a range could go on, the verse waits for the next words or a short pause.
 - Follow-along suggestions use the same transcriptions.
 
 ### Mac
