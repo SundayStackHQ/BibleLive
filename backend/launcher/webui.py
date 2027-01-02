@@ -1307,7 +1307,25 @@ def _colorref(color: str) -> int:
     return red | (green << 8) | (blue << 16)
 
 
+# The page's canvas in each theme: --color-canvas in the launcher palette (src/styles/tokens.css).
+_CANVAS_DARK = "#1c1b19"
+_CANVAS_LIGHT = "#faf8f4"
+
+
+def _canvas_color(form: Any) -> str:
+    """The canvas for the form's theme; the page follows the same OS setting."""
+    return _CANVAS_DARK if form.is_dark_theme() else _CANVAS_LIGHT
+
+
 def _solid_title_bar(window: Any) -> None:
+    """Paint the window in the page's canvas colour, and keep it so when the OS theme changes.
+
+    The caption is DWM's. The form's BackColor is the surface that showed white in the strip
+    fit_window adds when the window grows, and before the page paints; both start as white
+    (pywebview's background_color default). WebView2's own background is set to the same
+    colour, as pywebview documents it for the time before the page loads. This runs before
+    the form is shown, so the first frame is already the canvas.
+    """
     if sys.platform != "win32":
         return
     try:
@@ -1319,8 +1337,7 @@ def _solid_title_bar(window: Any) -> None:
         def apply_caption() -> None:
             try:
                 hwnd = form.Handle.ToInt32()
-                # Match the header's --surface in launcher.css.
-                color = _colorref("#1c1b19" if form.is_dark_theme() else "#faf8f4")
+                color = _colorref(_canvas_color(form))
                 backdrop = DwmSetWindowAttribute(hwnd, 38, 1)  # DWMSBT_NONE
                 caption = DwmSetWindowAttribute(hwnd, 35, color)  # DWMWA_CAPTION_COLOR
                 if backdrop < 0 or caption < 0:
@@ -1328,13 +1345,25 @@ def _solid_title_bar(window: Any) -> None:
             except Exception:
                 logger.debug("Could not set launcher caption attributes", exc_info=True)
 
+        def apply_background() -> None:
+            try:
+                from System.Drawing import ColorTranslator
+
+                color = ColorTranslator.FromHtml(_canvas_color(form))
+                form.BackColor = color
+                form.webview.DefaultBackgroundColor = color
+            except Exception:
+                logger.debug("Could not set the launcher background colour", exc_info=True)
+
         def update_solid_theme() -> None:
             with contextlib.suppress(Exception):
                 update_theme()
             apply_caption()
+            apply_background()
 
         form.update_title_bar_theme = update_solid_theme
         apply_caption()
+        apply_background()
     except Exception:
         logger.debug("Could not install launcher caption theme", exc_info=True)
 

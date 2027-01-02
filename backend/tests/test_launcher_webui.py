@@ -996,6 +996,68 @@ def test_solid_title_bar_reapplies_caption_after_theme_change(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("dark", "expected"), [(True, "#1c1b19"), (False, "#faf8f4"), (None, "#faf8f4")]
+)
+def test_canvas_colour_follows_the_theme(dark, expected):
+    assert webui._canvas_color(SimpleNamespace(is_dark_theme=lambda: dark)) == expected
+
+
+def _stub_winforms(monkeypatch, calls):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setitem(
+        sys.modules,
+        "webview.platforms.winforms",
+        SimpleNamespace(
+            DwmSetWindowAttribute=lambda hwnd, attribute, value: (
+                calls.append((attribute, value)) or 0
+            )
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "System.Drawing",
+        SimpleNamespace(ColorTranslator=SimpleNamespace(FromHtml=lambda color: color)),
+    )
+
+
+def _window_form(dark=True):
+    form = SimpleNamespace(
+        Handle=SimpleNamespace(ToInt32=lambda: 42),
+        BackColor="#FFFFFF",
+        webview=SimpleNamespace(DefaultBackgroundColor="#FFFFFF"),
+        dark=dark,
+    )
+    form.is_dark_theme = lambda: form.dark
+    form.update_title_bar_theme = lambda: None
+    return form
+
+
+def test_window_background_is_the_canvas_and_follows_the_theme(monkeypatch):
+    _stub_winforms(monkeypatch, [])
+    form = _window_form(dark=True)
+    webui._solid_title_bar(SimpleNamespace(native=form))
+    assert (form.BackColor, form.webview.DefaultBackgroundColor) == ("#1c1b19", "#1c1b19")
+    form.dark = False
+    form.update_title_bar_theme()
+    assert (form.BackColor, form.webview.DefaultBackgroundColor) == ("#faf8f4", "#faf8f4")
+
+
+@pytest.mark.parametrize("missing", ["webview", "System.Drawing"])
+def test_a_failed_background_paint_keeps_the_caption_and_the_window(monkeypatch, missing):
+    calls = []
+    _stub_winforms(monkeypatch, calls)
+    if missing == "System.Drawing":
+        monkeypatch.setitem(sys.modules, "System.Drawing", None)
+    form = _window_form(dark=True)
+    if missing == "webview":
+        del form.webview
+    form.update_title_bar_theme = lambda: calls.append("original")
+    webui._solid_title_bar(SimpleNamespace(native=form))
+    form.update_title_bar_theme()
+    assert calls == [(38, 1), (35, 0x191B1C), "original", (38, 1), (35, 0x191B1C)]
+
+
+@pytest.mark.parametrize(
     ("url", "allowed"),
     [
         ("http://127.0.0.1:5173/launcher.html", True),
