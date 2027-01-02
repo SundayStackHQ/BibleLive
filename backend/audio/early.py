@@ -18,9 +18,9 @@ a single verse also waits while the text stops where a range could go on ("nuo 5
 ``ReferenceParser.range_may_follow``).
 
 In a pause no new audio comes for a second pass to agree on, and the speaker has most likely
-finished the number. So a snapshot taken ``early_pause_s`` into it needs no second pass. That
-is a guess: a pause inside a number ("dvidešimt ... antra") sends the smaller one, which the
-final corrects. A range already announced ("nuo 5", "5 iki") waits through the pause too.
+finished the number. So a snapshot taken ``early_pause_s`` into it needs no second pass. Two
+things still wait through the pause: a range already announced ("nuo 5", "5 iki"), and a
+number one more word can change ("dvidešimt ... antra"; ``ReferenceParser.number_may_grow``).
 
 Order matters too: with auto-approve on, the last verse sent is the one on screen. So a
 verse is never sent early while one spoken before it still waits for the final.
@@ -79,13 +79,15 @@ class EarlyReferences:
         references: Sequence[Reference],
         *,
         range_may_follow: bool = False,
+        number_may_grow: bool = False,
         paused: bool = False,
         frames: int | None = None,
     ) -> list[Reference]:
         """Record one pass's verses, in spoken order; return those now ready to send.
 
         ``range_may_follow``: the pass stops where its last verse could become a range, so
-        that one waits. ``paused``: the speaker has stopped, so this pass is enough.
+        that one waits. ``number_may_grow``: it stops inside a number, so its last verse or
+        range waits. ``paused``: the speaker has stopped, so this pass is enough.
         ``frames``: how much audio it heard; a verse the second model missed in exactly that
         audio is not offered again.
 
@@ -97,7 +99,7 @@ class EarlyReferences:
         found = {reference_key(ref): ref for ref in references}
         self._streak = {key: self._streak.get(key, 0) + 1 for key in found}
         needed = 1 if paused else self.passes
-        open_key = next(reversed(found), None) if range_may_follow else None
+        open_key = next(reversed(found), None) if range_may_follow or number_may_grow else None
         ready: list[Reference] = []
         for key, ref in found.items():
             if key in self._sent:
@@ -106,7 +108,7 @@ class EarlyReferences:
                 continue
             if self._streak[key] < needed or self._tries.get(key, 0) >= MAX_CONFIRM_TRIES:
                 break
-            if key == open_key and ref.verse_end is None:
+            if key == open_key and (number_may_grow or ref.verse_end is None):
                 break
             if frames is not None and self._missed_at.get(key) == frames:
                 break

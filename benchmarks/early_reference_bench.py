@@ -291,6 +291,7 @@ def replay(
                 number,
                 detector.peek(heard, language, item.start_s),
                 range_may_follow=detector.range_may_follow(heard, language, paused),
+                number_may_grow=detector.number_may_grow(heard, language),
                 paused=paused,
                 frames=len(frames),
             )

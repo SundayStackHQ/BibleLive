@@ -803,8 +803,12 @@ half the verses end their sentence, where the final comes at once anyway.
   rest while a verse waits won nearly all of them back.
 - A range already announced ("nuo 5", "5 iki") waits through a pause too. No service had a
   verse cut that way, but a pause there would have sent it; the cost is 0 / 1 / 2 early verses.
-- Not solved: a pause inside a number ("dvidešimt ... antra") sends the smaller verse until
-  the final. Holding every open number through a pause would cost about 5 early verses a tier.
+- A pause inside a number ("dvidešimt ... antra") sent the smaller verse until the final.
+  Since 2027-01-02 a number that can still grow ("dvidešimt", "šimtas", not "dvidešimta")
+  waits through a pause. That cost no early verse on any tier, but no service has the case
+  either. Holding every open number instead would cost about 5 a tier.
+- Reading "nuo 5 eilutės iki 9 eilutės" as one range (2027-01-02) changed no reference in
+  the 16 services on either tier: nobody says "eilutės" twice in them.
 
 Tried in a simulation of the same runs and not adopted:
 

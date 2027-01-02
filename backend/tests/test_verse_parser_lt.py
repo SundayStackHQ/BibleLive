@@ -1417,3 +1417,30 @@ class TestLive20261122:
         assert refs("žydai trys kartus atėjo") == []
         assert refs("žydų 3 tūkstančiai") == []
         assert refs("žydai 3 skyrius") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Jono šeštas skyrius nuo penktos eilutės iki devintos eilutės", ["John 6:5-9"]),
+        ("Jono 6 skyrius 5 eilutė iki 9 eilutės", ["John 6:5-9"]),
+        (
+            "Jono 6 skyrius nuo 5 eilutės iki 9 eilutės, Romiečiams 8 skyrius 28 eilutė",
+            ["John 6:5-9", "Romans 8:28"],
+        ),
+        # Not a range inside one chapter, backwards, or only a list.
+        ("Jono 6 skyrius nuo 5 eilutės iki 7 skyriaus 2 eilutės", ["John 6:5", "John 7:2"]),
+        ("Jono 6 skyrius nuo 9 eilutės iki 5 eilutės", ["John 6:9", "John 6:5"]),
+        ("Jono 6 skyrius 5 eilutė - 9 eilutė", ["John 6:5", "John 6:9"]),
+        ("Jono 6 skyrius 5 eilutė ir 9 eilutė", ["John 6:5", "John 6:9"]),
+    ],
+)
+def test_a_range_with_the_verse_word_after_both_ends(text, expected):
+    assert [str(r) for r in StreamingParser(language="lt").feed(text)] == expected
+
+
+def test_a_range_with_both_verse_words_in_the_segment_after_its_chapter():
+    parser = StreamingParser(language="lt")
+    parser.feed("Jono šeštas skyrius.")
+    found = parser.feed("Nuo penktos eilutės iki devintos eilutės")
+    assert [str(r) for r in found] == ["John 6:5-9"]
