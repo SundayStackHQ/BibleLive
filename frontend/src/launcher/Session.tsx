@@ -12,39 +12,11 @@ import type { Form, StartError } from './bridge'
 import { Choice } from './Choice'
 import { formatElapsed } from './elapsed'
 import { Icon } from './Icon'
-import type { LauncherData } from './launcherReducer'
+import { hearsSession, type LauncherData } from './launcherReducer'
 import { METER_TICKS, speechTargetPosition } from './levelEnvelope'
 import { noSignal } from './noSignal'
+import { OpenPages } from './OpenPages'
 import type { PortConflict } from './usePortCheck'
-
-const waveHeights = [
-  7, 13, 9, 19, 27, 16, 31, 52, 37, 71, 34, 49, 21, 12, 22, 44, 78, 61, 95, 69, 47, 26, 38, 51, 24,
-  17, 31, 56, 38, 73, 53, 28, 18, 28, 51, 36, 21, 28, 13, 18, 7, 10,
-]
-const WAVE_LENGTH = waveHeights.length
-
-function Waveform({ waveRef }: { waveRef: RefObject<HTMLDivElement> }) {
-  return (
-    <div className="bl-signal" aria-hidden="true">
-      <div className="bl-wave" ref={waveRef}>
-        {waveHeights.map((height, index) => {
-          const profile = (height + waveHeights[WAVE_LENGTH - 1 - index]) / 2
-          return (
-            <span
-              key={index}
-              style={
-                {
-                  '--wave-profile': (profile * 0.85) / 100,
-                  opacity: 0.3 + Math.sin((Math.PI * index) / (WAVE_LENGTH - 1)) * 0.68,
-                } as CSSProperties
-              }
-            />
-          )
-        })}
-      </div>
-    </div>
-  )
-}
 
 interface HeroProps {
   waveRef: RefObject<HTMLDivElement>
@@ -75,11 +47,13 @@ export function Hero({
   const starting = state.session === 'starting' || pending === 'start'
   const stopping = state.session === 'stopping' || pending === 'stop'
   const canOpen = live && !stopping
+  const listening = canOpen && state.audio === 'running'
+  // The heading already says the session is running: only the time is added to it.
+  const elapsed =
+    (starting || live) && state.started_at !== null ? formatElapsed(state.started_at, now) : null
   const status =
     starting || live
-      ? state.started_at !== null
-        ? t('launcher.liveElapsed', { elapsed: formatElapsed(state.started_at, now) })
-        : t(live ? 'launcher.listening' : 'launcher.startingServices')
+      ? t(live ? 'launcher.listening' : 'launcher.startingServices')
       : t(stopping ? 'launcher.stopping' : stopped ? 'launcher.sessionStopped' : 'launcher.ready')
   const warning =
     state.error?.text ||
@@ -98,8 +72,9 @@ export function Hero({
       <div className="bl-hero-copy">
         <div className="bl-status-strip">
           <span className="bl-status">
-            <span className="bl-dot" aria-hidden="true" />
-            {status}
+            {listening && <span className="bl-dot" aria-hidden="true" />}
+            {elapsed !== null && <span className="bl-sr-only">{t('launcher.sessionTime')}</span>}
+            {elapsed ?? status}
           </span>
           {warning ? (
             <span className="bl-warning">
@@ -124,7 +99,13 @@ export function Hero({
                   : 'launcher.sessionTitle'
           )}
         </h1>
-        <p className="bl-hero-help">{t(live ? 'launcher.liveHelp' : 'launcher.sessionHelp')}</p>
+        {/* Room for the longer text, so Start and Stop never change the page's height. */}
+        <p
+          className="bl-hero-help"
+          data-reserve={t(live ? 'launcher.sessionHelp' : 'launcher.liveHelp')}
+        >
+          <span>{t(live ? 'launcher.liveHelp' : 'launcher.sessionHelp')}</span>
+        </p>
         <div className="bl-actions">
           <button
             type="button"
@@ -159,7 +140,7 @@ export function Hero({
           </p>
         )}
       </div>
-      <Waveform waveRef={waveRef} />
+      <OpenPages waveRef={waveRef} listening={listening} starting={starting} stopping={stopping} />
     </section>
   )
 }
@@ -186,31 +167,33 @@ export function PortWarning({ conflict, id }: { conflict: PortConflict; id?: str
 
 function MicMeter({
   meterRef,
-  inUse,
+  measuring,
   quiet,
   meterError,
 }: {
   meterRef: RefObject<HTMLDivElement>
-  inUse: boolean
+  /** False while a session holds the microphone and sends no levels: an unlit bar would
+      look like a muted microphone, so only the caption stays, at the same height. */
+  measuring: boolean
   quiet: boolean
   meterError: string | null
 }) {
   const { t } = useI18n()
-  const label = t(inUse ? 'launcher.micInUse' : 'launcher.micLevel')
+  const label = t(measuring ? 'launcher.micLevel' : 'launcher.micInUse')
   const warning = quiet ? t('launcher.noSignal') : meterError
   const details = quiet ? t('launcher.noSignalDetails') : undefined
   const target = t('launcher.speechTarget')
   const { start, end } = speechTargetPosition()
   return (
-    <div className="bl-mic-meter" data-in-use={inUse} ref={meterRef}>
+    <div className="bl-mic-meter" data-measuring={measuring} ref={meterRef}>
       <div className="bl-meter-label">
         <span className="bl-meter-caption" role="status" data-warning={Boolean(warning)}>
-          {warning && <Icon name="warning" />}
-          <span aria-hidden={!warning} title={details ?? meterError ?? undefined}>
+          <Icon name={warning ? 'warning' : 'speech'} />
+          <span aria-hidden={measuring && !warning} title={details ?? meterError ?? undefined}>
             {warning || label}
           </span>
         </span>
-        <span className="bl-meter-readout" aria-hidden="true" hidden={inUse}>
+        <span className="bl-meter-readout" aria-hidden="true">
           {formatPeak(0)}
         </span>
       </div>
@@ -219,11 +202,9 @@ function MicMeter({
           {details}
         </span>
       )}
-      {!inUse && (
-        <span id="bl-meter-target" hidden>
-          {target}
-        </span>
-      )}
+      <span id="bl-meter-target" hidden>
+        {target}
+      </span>
       <div
         className="bl-meter-track"
         style={
@@ -234,10 +215,8 @@ function MicMeter({
         }
         role="meter"
         aria-label={label}
-        aria-describedby={
-          inUse ? undefined : details ? 'bl-meter-details bl-meter-target' : 'bl-meter-target'
-        }
-        title={inUse ? undefined : target}
+        aria-describedby={details ? 'bl-meter-details bl-meter-target' : 'bl-meter-target'}
+        title={target}
         aria-valuemin={MIN_DBFS}
         aria-valuemax={MAX_DBFS}
         aria-valuenow={MIN_DBFS}
@@ -250,12 +229,10 @@ function MicMeter({
         className="bl-meter-scale"
         aria-hidden="true"
         style={
-          inUse
-            ? undefined
-            : ({
-                '--speech-target-start': `${start}%`,
-                '--speech-target-end': `${100 - end}%`,
-              } as CSSProperties)
+          {
+            '--speech-target-start': `${start}%`,
+            '--speech-target-end': `${100 - end}%`,
+          } as CSSProperties
         }
       >
         {METER_TICKS.map(({ db, position }) => (
@@ -334,12 +311,6 @@ export function Setup({
             onChange={onMicrophone}
             errorId={problem ? 'bl-input-error' : undefined}
           />
-          <MicMeter
-            meterRef={meterRef}
-            inUse={locked}
-            quiet={!locked && noSignal(meter, levels, now)}
-            meterError={meter === 'error' ? meterError : null}
-          />
           {problem && (
             <p id="bl-input-error" className="bl-error" role="alert">
               {problem}
@@ -361,7 +332,7 @@ export function Setup({
           />
           <button
             type="button"
-            className="bl-button"
+            className="bl-button bl-show-projector"
             disabled={!canProject}
             aria-label={t('launcher.showProjector')}
             title={t(canProject ? 'launcher.showProjectorHint' : 'launcher.projectorUnavailable')}
@@ -395,6 +366,12 @@ export function Setup({
           )}
         </div>
       </div>
+      <MicMeter
+        meterRef={meterRef}
+        measuring={!locked || (canProject && hearsSession(data))}
+        quiet={!locked && noSignal(meter, levels, now)}
+        meterError={meter === 'error' ? meterError : null}
+      />
     </section>
   )
 }

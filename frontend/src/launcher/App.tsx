@@ -14,9 +14,9 @@ import type {
 import type { LogSourceFilter } from './consoleFilter'
 import { Console } from './Console'
 import { isDemoBridge } from './demoBridge'
-import { Icon } from './Icon'
 import { LauncherI18nProvider } from './LauncherI18nProvider'
 import { initialData, launcherReducer } from './launcherReducer'
+import { SingleLeaf } from './OpenPages'
 import { pollInterval } from './pollInterval'
 import { Hero, Setup } from './Session'
 import { Settings } from './Settings'
@@ -61,6 +61,7 @@ export function App({ bridge }: { bridge?: Bridge }) {
   if (!connection)
     return (
       <p className="bl-loading" role="status">
+        {!failed && <SingleLeaf />}
         {t(failed ? 'launcher.bridgeError' : 'launcher.loading')}
       </p>
     )
@@ -446,14 +447,28 @@ function LauncherFrame({
 }) {
   const { t } = useI18n()
   return (
-    <main ref={rootRef} id="bl-launcher" data-mode={view} data-status={session}>
+    <main
+      ref={rootRef}
+      id="bl-launcher"
+      data-mode={view}
+      data-status={session}
+      // Native selects and text inputs can match :focus-visible even after a mouse click.
+      onPointerDownCapture={event => {
+        event.currentTarget.dataset.pointer = 'true'
+      }}
+      onKeyDownCapture={event => {
+        if (event.key === 'Tab' || !(event.target instanceof HTMLInputElement)) {
+          delete event.currentTarget.dataset.pointer
+        }
+      }}
+      onBlurCapture={event => {
+        // Another window in front also blurs, but the element stays focused: no ring on return.
+        if (!event.relatedTarget && document.activeElement !== event.target) {
+          delete event.currentTarget.dataset.pointer
+        }
+      }}
+    >
       <header className="bl-header">
-        <div className="bl-identity">
-          <span className="bl-mark">
-            <Icon name="book" />
-          </span>
-          <strong>{t('launcher.brand')}</strong>
-        </div>
         <div className="bl-switch" role="group" aria-label={t('launcher.view')}>
           {(['simple', 'advanced'] as const).map(name => (
             <button

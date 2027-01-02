@@ -1,10 +1,11 @@
+// Drawn on a 24-unit grid inside the same 18-unit box (3 to 21), so that they look one size.
 const paths = {
   archive: 'M3 4h18v4H3zM5 8v12h14V8m-10 4h6',
-  book: 'M12 7v14M3 18V4h3a6 6 0 0 1 6 3 6 6 0 0 1 6-3h3v14h-3a8 8 0 0 0-6 3 8 8 0 0 0-6-3H3Z',
-  external: 'M13 5h6v6m0-6-9 9m9 0v5H5V5h5',
-  refresh: 'M20 7v5h-5M4 17v-5h5m-4-4a8 8 0 0 1 14-1l1 2M4 15l1 2a8 8 0 0 0 14-1',
-  language: 'M3 5h12M9 2v3m4 0c0 5-4 9-9 12m1-9c1 3 4 6 7 8m1 5 5-12 5 12m-8-4h6',
-  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5Zm-4 6a7 7 0 0 0 14 0m-7 7v4m-3 0h6',
+  external: 'M14 3h7v7m0-7L11 13m10 1v6H3V4h7',
+  refresh: 'M3 10a9 9 0 0 1 15-4l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 4l-3-3m0 6v-6h6',
+  language:
+    'M3 6h10M8 3v3m3.5 0c0 4.5-3.5 8-8 10.5m1-8c1 2.8 3.5 5.2 6.5 7M12 21l4.5-11L21 21m-7.3-4h5.6',
+  mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0V6Zm-4 5a7 7 0 0 0 14 0m-7 7v3m-3 0h6',
   warning: 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.1',
   monitor: 'M3 4h18v12H3zM8 21h8m-4-5v5',
   identify: 'M3 4h18v12H3zM8 21h8m-4-5v5m-2-11 2-2v5',
@@ -15,8 +16,9 @@ const paths = {
   folder: 'M3 18V5h6l2 2h10v3M3 18l4-8h15l-3 8H3Z',
   copy: 'M8 8h12v13H8zM4 16V3h12',
   arrowDown: 'M12 4v15m-6-6 6 6 6-6',
+  chevron: 'm6 9 6 6 6-6',
   check: 'm4 12 5 5 11-11',
-  key: 'M10.7 12.3 21 2m-4 4 3 3m-5-1 2 2M7.5 20a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z',
+  key: 'M10.7 13.3 21 3m-4 4 3 3m-5-1 2 2M7.5 21a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z',
   qr: 'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h2v2h-2zm4 0h2v2h-2zm-4 4h2v2h-2zm4 0h2v2h-2zM7 7h0m10 0h0M7 17h0',
 } as const
 

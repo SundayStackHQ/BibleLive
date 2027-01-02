@@ -7,6 +7,30 @@ import { createDemoBridge } from './demoBridge'
 describe('launcher App', () => {
   const speechTarget = 'Aim for speech peaks between -24 and -12 dB'
 
+  it('shows the turning leaf only while connecting, including when initialization fails', async () => {
+    const bridge = createDemoBridge()
+    vi.spyOn(bridge, 'init').mockRejectedValue(new Error('unavailable'))
+    const { container } = render(<App bridge={bridge} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Opening BibleLive')
+    expect(container.querySelector('.bl-leaf')).toHaveAttribute('aria-hidden', 'true')
+    await screen.findByText('Could not communicate with the launcher.')
+    expect(container.querySelector('.bl-leaf')).toBeNull()
+  })
+
+  it('hides the focus ring after a mouse click until the keyboard is used', async () => {
+    const { container } = render(<App bridge={createDemoBridge()} />)
+    const microphone = await screen.findByRole('combobox', { name: 'Microphone' })
+    const root = container.querySelector('#bl-launcher')
+    fireEvent.pointerDown(microphone)
+    microphone.focus()
+    expect(root).toHaveAttribute('data-pointer')
+    // Another window comes to the front: the element blurs but stays the active one.
+    fireEvent.blur(microphone)
+    expect(root).toHaveAttribute('data-pointer')
+    fireEvent.keyDown(microphone, { key: 'Tab' })
+    expect(root).not.toHaveAttribute('data-pointer')
+  })
+
   it('shows downloaded models and fallback for the latest Speech settings', async () => {
     const bridge = createDemoBridge()
     const init = bridge.init
@@ -334,7 +358,7 @@ describe('launcher App', () => {
     })
   })
 
-  it('moves the live wave with the pipeline levels, flat without them, the meter at rest', async () => {
+  it('moves the live wave with the pipeline levels, flat without them, and the mic meter with it', async () => {
     const bridge = createDemoBridge()
     const poll = bridge.poll
     let pipeline: number[] = []
@@ -348,30 +372,54 @@ describe('launcher App', () => {
       await act(() => vi.advanceTimersByTimeAsync(100))
       expect(screen.getByRole('meter', { name: 'Mic level' })).toBeInTheDocument()
       const root = app.container.querySelector('#bl-launcher')
+      const art = app.container.querySelector('.bl-art')
+      expect(art).toHaveAttribute('data-listening', 'false')
+      expect(app.container.querySelector('.bl-leaf')).toBeNull()
       const bars = Array.from(app.container.querySelectorAll<HTMLElement>('.bl-wave span'))
       const centre = bars[bars.length / 2]
       const flat = () => bars.every(bar => bar.style.getPropertyValue('--wave-level') === '0')
       expect(bars.every(bar => bar.style.getPropertyValue('--wave-live') === '')).toBe(true)
 
       fireEvent.click(screen.getByRole('button', { name: 'Start session' }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(art?.querySelector('.bl-flip')).toBeInTheDocument()
+      expect(app.container.querySelector('.bl-status .bl-dot')).toBeNull()
       await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(app.container.querySelector('.bl-status .bl-dot')).toBeInTheDocument()
       expect(root).toHaveAttribute('data-status', 'live')
-      const meter = screen.getByRole('meter', { name: 'In use by the session' })
-      const fill = meter.querySelector<HTMLElement>('.bl-meter-fill')
-      // Live, but the pipeline has sent nothing yet: a still, flat wave.
+      expect(art).toHaveAttribute('data-listening', 'true')
+      // Live, but the pipeline has sent nothing yet: a flat wave, and words instead of an
+      // unlit bar that would look like a muted microphone.
+      const strip = app.container.querySelector('.bl-mic-meter')
       await act(() => vi.advanceTimersByTimeAsync(300))
       expect(flat()).toBe(true)
+      expect(strip).toHaveAttribute('data-measuring', 'false')
+      expect(screen.getByText('In use by the session')).toHaveAttribute('aria-hidden', 'false')
 
       pipeline = [0.8]
       await act(() => vi.advanceTimersByTimeAsync(500))
       expect(Number(centre.style.getPropertyValue('--wave-level'))).toBeGreaterThan(0.5)
-      // The meter says the session holds the microphone: it does not move.
-      expect(meter).toHaveAttribute('aria-valuenow', '-60')
-      expect(fill?.style.clipPath).toBe('inset(0 100% 0 0)')
+      const meter = screen.getByRole('meter', { name: 'Mic level' })
+      expect(strip).toHaveAttribute('data-measuring', 'true')
+      expect(Number(meter.getAttribute('aria-valuenow'))).toBeGreaterThan(-20)
+
+      // The levels stop coming while the session goes on.
+      pipeline = []
+      await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(strip).toHaveAttribute('data-measuring', 'true')
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
+      expect(strip).toHaveAttribute('data-measuring', 'false')
+      expect(art?.querySelector('.bl-flip')).toBeNull()
 
       fireEvent.click(screen.getByRole('button', { name: 'Stop session' }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      // Stopping only lets the wave settle: no page turns, and nothing is on air.
+      expect(art?.querySelector('.bl-flip')).toBeNull()
+      expect(art).toHaveAttribute('data-quiet', 'true')
+      expect(app.container.querySelector('.bl-status .bl-dot')).toBeNull()
       await act(() => vi.advanceTimersByTimeAsync(1_000))
       expect(flat()).toBe(true)
+      expect(art).toHaveAttribute('data-listening', 'false')
     } finally {
       app.unmount()
       vi.useRealTimers()
@@ -663,15 +711,15 @@ describe('launcher App', () => {
       expect(screen.getByRole('meter', { name: 'In use by the session' })).toBeVisible()
       // The demo goes live 1 s after Start; once live the launcher polls every 400 ms.
       await act(() => vi.advanceTimersByTimeAsync(1_500))
-      expect(screen.getByText('Live · 00:00:00')).toBeVisible()
+      expect(screen.getByText('00:00:00')).toBeVisible()
       await act(() => vi.advanceTimersByTimeAsync(6_000))
-      expect(screen.getByText('Live · 00:00:06')).toBeVisible()
+      expect(screen.getByText('00:00:06')).toBeVisible()
 
       fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-      expect(screen.getByText('Live · 00:00:06')).toBeVisible()
-      expect(screen.getByRole('meter', { name: 'In use by the session' })).toBeVisible()
+      expect(screen.getByText('00:00:06')).toBeVisible()
+      expect(screen.getByRole('meter', { name: 'Mic level' })).toBeVisible()
       await act(() => vi.advanceTimersByTimeAsync(3_000))
-      expect(screen.getByText('Live · 00:00:09')).toBeVisible()
+      expect(screen.getByText('00:00:09')).toBeVisible()
 
       fireEvent.click(screen.getByRole('button', { name: 'Stop session' }))
       await act(() => vi.advanceTimersByTimeAsync(1_000))

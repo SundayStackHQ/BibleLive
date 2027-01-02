@@ -18,8 +18,11 @@ import {
 } from './levelEnvelope'
 
 const METER_TEXT_INTERVAL_MS = 65
+// About 60 repaints a second, also on a 144 or 180 Hz screen: the samples are 50 ms apart,
+// and speech recognition needs the processor more. Below 16.7 so a 60 Hz screen skips none.
+const MIN_FRAME_MS = 12
 
-/** Whose levels play: the launcher's own meter (idle), the pipeline's (live: wave only). */
+/** Whose levels play: the launcher's own meter (idle) or the pipeline's (live). */
 export type LevelSource = 'microphone' | 'pipeline' | null
 
 export function useLevelEnvelope(source: LevelSource) {
@@ -69,15 +72,13 @@ export function useLevelEnvelope(source: LevelSource) {
     }
 
     function paint(level: number, peak: number, time: number, ripple: boolean) {
-      // While live the meter shows the microphone as in use and stays at rest.
-      if (source === 'microphone') paintMeter(level, peak, time)
+      paintMeter(level, peak, time)
       bars.forEach((bar, index) => {
         const value = ripple ? rippleLevel(history, time, distances[index]) * gains[index] : level
         bar.style.setProperty('--wave-level', String(value))
       })
     }
 
-    if (source !== 'microphone') paintMeter(0, 0, 0)
     if (!source) {
       queue.current = []
       paint(0, 0, 0, false)
@@ -117,7 +118,8 @@ export function useLevelEnvelope(source: LevelSource) {
     }
 
     function animate() {
-      update(performance.now())
+      const now = performance.now()
+      if (now - previous >= MIN_FRAME_MS) update(now)
       frame = window.requestAnimationFrame(animate)
     }
 

@@ -6,6 +6,7 @@ import { filterLog, logLevels, logSources, logText } from './consoleFilter'
 import type { LogSourceFilter } from './consoleFilter'
 import { Icon } from './Icon'
 import type { LauncherData } from './launcherReducer'
+import { Select } from './Select'
 
 interface Props {
   data: LauncherData
@@ -202,7 +203,7 @@ export function Console({
         </div>
         <label>
           <span>{t('launcher.minimumLevel')}</span>
-          <select
+          <Select
             value={minimum}
             onChange={event => {
               const level = event.currentTarget.value as LogLine['level']
@@ -215,7 +216,7 @@ export function Console({
                 {t(`launcher.level.${level}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       <div

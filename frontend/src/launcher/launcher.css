@@ -2,10 +2,6 @@
    :root.bl-launcher-page, light and dark). These are the launcher's own short names for
    them, so the rules below read the same in both themes. */
 :root {
-  --wave-light: var(--color-wave-light);
-  --wave-dark: var(--color-wave-dark);
-  --wave-live-light: var(--color-wave-live-light);
-  --wave-live-dark: var(--color-wave-live-dark);
   --warning-bg: var(--color-band-warning-bg);
   --warning-ink: var(--color-band-warning);
   --hero-danger: var(--color-band-danger);
@@ -73,16 +69,40 @@
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
-#bl-launcher button:focus:not(:focus-visible) {
+#bl-launcher :focus:not(:focus-visible),
+#bl-launcher[data-pointer] :focus {
   outline: none;
 }
+#bl-launcher[data-pointer]
+  :is(select, input:not([type='checkbox'])):focus:where(:not([aria-invalid='true'])) {
+  border-color: var(--focus);
+}
+#bl-launcher :is(.bl-button, .bl-chips button):active:not(:disabled, [aria-disabled='true']) {
+  border-color: var(--focus);
+}
+#bl-launcher
+  :is(
+    select,
+    input:not([type='checkbox']),
+    .bl-button:not(.bl-primary, .bl-quiet, .bl-hero-secondary),
+    .bl-chips button
+  ):hover:not(
+    :disabled,
+    [aria-disabled='true'],
+    [aria-invalid='true'],
+    [aria-pressed='true'],
+    :active,
+    :focus
+  ) {
+  border-color: color-mix(in srgb, var(--line) 75%, var(--ink));
+}
+
 #bl-launcher svg.bl-icon {
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
   vertical-align: middle;
 }
-#bl-launcher .bl-header,
 #bl-launcher .bl-section-head,
 #bl-launcher .bl-console-head,
 #bl-launcher .bl-console-foot,
@@ -93,36 +113,16 @@
   gap: 12px;
 }
 #bl-launcher .bl-header {
-  padding: 8px 24px;
-  border-bottom: 1px solid var(--line);
-}
-#bl-launcher .bl-identity {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-#bl-launcher .bl-identity strong {
-  display: block;
-  font-size: 17px;
-  line-height: 1.15;
-  letter-spacing: -0.4px;
-}
-#bl-launcher .bl-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--color-mark-text);
-  background: var(--gold);
+  /* The view tabs stay in reach however far the page scrolls. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 24px 4px;
+  background: var(--surface);
 }
 #bl-launcher .bl-switch {
   display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 11px;
+  gap: 6px;
 }
 #bl-launcher .bl-switch button,
 #bl-launcher .bl-sections button {
@@ -143,7 +143,15 @@
   padding: 3px 11px;
   font-size: 13px;
 }
-#bl-launcher .bl-switch button[aria-pressed='true'],
+#bl-launcher .bl-switch button:hover {
+  color: var(--ink);
+}
+/* An underline, not a box: the view tabs must not read as another button row. */
+#bl-launcher .bl-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+  border-radius: 0;
+}
 #bl-launcher .bl-sections button[aria-selected='true'] {
   color: var(--ink);
   background: var(--panel);
@@ -153,7 +161,7 @@
 #bl-launcher .bl-body {
   display: grid;
   gap: 16px;
-  padding: 20px 24px 12px;
+  padding: 8px 24px 12px;
 }
 #bl-launcher .bl-hero {
   position: relative;
@@ -174,13 +182,15 @@
   padding: 21px 26px;
 }
 #bl-launcher .bl-status {
-  display: inline-flex;
   flex: none;
-  gap: 7px;
-  align-items: center;
   color: var(--color-band-warning);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#bl-launcher .bl-status .bl-dot {
+  margin-right: 7px;
+  background: var(--color-band-success);
 }
 #bl-launcher .bl-dot {
   display: inline-block;
@@ -189,9 +199,6 @@
   flex: 0 0 7px;
   border-radius: 100%;
   background: currentColor;
-}
-#bl-launcher[data-status='live'] .bl-status {
-  color: var(--color-band-success);
 }
 #bl-launcher h1 {
   margin-top: 9px;
@@ -202,8 +209,17 @@
 }
 #bl-launcher .bl-hero-help {
   margin-top: 10px;
-  max-width: 38ch;
+  max-width: 46ch;
+  display: grid;
   color: var(--deep-muted);
+}
+#bl-launcher .bl-hero-help::after {
+  content: attr(data-reserve) / '';
+  visibility: hidden;
+}
+#bl-launcher .bl-hero-help > span,
+#bl-launcher .bl-hero-help::after {
+  grid-area: 1 / 1;
 }
 #bl-launcher .bl-actions {
   display: flex;
@@ -268,32 +284,194 @@
 #bl-launcher[data-status='live'] .bl-play {
   clip-path: inset(1px round 2px);
 }
-#bl-launcher[data-status='starting'] .bl-play {
+#bl-launcher:is([data-status='starting'], [data-status='stopping']) .bl-play {
   clip-path: none;
   background: transparent;
   border: 2px solid;
   border-right-color: transparent;
   border-radius: 50%;
 }
-#bl-launcher .bl-signal {
+#bl-launcher .bl-art {
   position: relative;
-  background:
-    repeating-linear-gradient(90deg, var(--color-band-grid) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(0deg, var(--color-band-grid) 0 1px, transparent 1px 28px);
-  mask-image: linear-gradient(90deg, transparent, black 22%, black 94%, transparent);
+  place-self: center;
+  width: min(100%, 500px);
+  aspect-ratio: 500 / 230;
+  transform: scale(1.15);
+  pointer-events: none;
 }
+#bl-launcher .bl-art svg,
 #bl-launcher .bl-wave {
   position: absolute;
-  inset: 19px 22px 19px 3px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  background: linear-gradient(
-    transparent calc(50% - 0.5px),
-    var(--color-band-axis) 50%,
-    transparent calc(50% + 1px)
-  );
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#bl-launcher .bl-art svg,
+.bl-leaf {
+  fill: none;
+  stroke: var(--color-mark-page-dark);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#bl-launcher .bl-glint {
+  stroke: var(--deep-text);
+  stroke-width: 5;
+  stroke-dasharray: 0.1 101;
+  filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 10px var(--gold));
+}
+#bl-launcher .bl-wave,
+#bl-launcher .bl-art[data-listening='true'] .bl-gilding {
+  opacity: 0;
+  visibility: hidden;
+}
+#bl-launcher .bl-art[data-listening='true'] .bl-wave {
+  opacity: 1;
+  visibility: visible;
+}
+#bl-launcher .bl-art .bl-flip {
+  overflow: visible;
+  stroke: var(--color-mark-page-light);
+  opacity: 0;
+}
+#bl-launcher .bl-art[data-starting='true'] .bl-flip {
+  opacity: 1;
+}
+#bl-launcher .bl-paper {
+  fill: var(--color-mark-page-dark);
+  fill-opacity: 0.28;
+  stroke: none;
+}
+/* One thing moves at a time: no glint while a page turns or the wave settles. */
+#bl-launcher .bl-art[data-quiet='true'] .bl-glint {
+  display: none;
+}
+#bl-launcher .bl-wave span {
+  position: absolute;
+  width: 0.75%;
+  border-radius: 6px;
+  background: linear-gradient(var(--color-mark-page-light), var(--color-mark-page-dark));
+  transform-origin: bottom;
+  transform: translateX(-50%) scaleY(0.18);
+}
+/* Only a session moves the bars: the idle microphone must not, while they fade out. */
+#bl-launcher .bl-art[data-listening='true'] .bl-wave span {
+  transform: translateX(-50%) scaleY(calc(0.18 + 0.82 * var(--wave-level, 0)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* One after the other, both ways: what was there leaves, then the next comes in. */
+  #bl-launcher .bl-gilding {
+    transition:
+      opacity 0.7s ease-out 0.75s,
+      visibility 0s 0.75s;
+  }
+  #bl-launcher .bl-art[data-listening='true'] .bl-gilding {
+    transition:
+      opacity 0.5s ease-in,
+      visibility 0s 0.5s;
+  }
+  #bl-launcher .bl-wave {
+    transition:
+      opacity 0.4s ease-in 0.4s,
+      visibility 0s 0.8s;
+  }
+  #bl-launcher .bl-art[data-listening='true'] .bl-wave {
+    transition: opacity 0.6s ease-out 0.4s;
+  }
+  /* Stop: the bars sink to rest before they fade. Live, the levels are drawn directly. */
+  #bl-launcher .bl-art[data-listening='false'] .bl-wave span {
+    transition: transform 0.45s ease-out;
+  }
+  #bl-launcher .bl-art .bl-flip {
+    transition: opacity 0.4s ease-out;
+  }
+  /* Out of sight during a session: leave the processor to speech recognition. */
+  #bl-launcher .bl-art[data-listening='true'] .bl-gilding :is(.bl-page, .bl-glint) {
+    animation-play-state: paused;
+  }
+  #bl-launcher:is([data-status='starting'], [data-status='stopping']) .bl-play {
+    animation: bl-spin 1s linear infinite;
+  }
+  .bl-leaf {
+    animation: bl-appear 0.25s 0.3s both;
+  }
+  /* Anchor each curve at the spine. Only the quieter lower pages remain live. */
+  #bl-launcher .bl-page {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: bl-page-flow 6s ease-in-out infinite;
+    --lift: 0.035;
+    --tilt: 0.35deg;
+  }
+  #bl-launcher .bl-gilding .bl-page {
+    --lift: 0.08;
+    --tilt: 0.9deg;
+  }
+  #bl-launcher .bl-glint {
+    animation: bl-shine 6s ease-in-out 1.5s infinite backwards;
+  }
+  .bl-turn {
+    transform-origin: 64px 53px;
+    vector-effect: non-scaling-stroke;
+    animation: bl-turn 1.8s ease-in-out infinite;
+  }
+}
+@keyframes bl-turn {
+  0% {
+    transform: rotate(0deg) scaleY(1);
+    opacity: 0;
+  }
+  15%,
+  65% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: rotate(-180deg) scaleY(-1);
+    opacity: 0;
+  }
+}
+@keyframes bl-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bl-page-flow {
+  0%,
+  100% {
+    transform: scaleY(calc(1 + var(--lift)));
+  }
+  25% {
+    transform: skewY(var(--tilt));
+  }
+  50% {
+    transform: scaleY(calc(1 - var(--lift)));
+  }
+  75% {
+    transform: skewY(calc(-1 * var(--tilt)));
+  }
+}
+@keyframes bl-shine {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bl-launcher .bl-glint,
+  #bl-launcher .bl-flip,
+  .bl-turn {
+    display: none;
+  }
 }
 #bl-launcher .bl-setup,
 #bl-launcher .bl-settings,
@@ -314,7 +492,8 @@
   gap: 12px;
 }
 #bl-launcher .bl-sources {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Language names are short; the projector's name carries its resolution and its buttons. */
+  grid-template-columns: clamp(132px, 16%, 168px) minmax(0, 2fr) minmax(0, 3fr);
 }
 #bl-launcher .bl-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -325,14 +504,14 @@
   align-content: start;
   gap: 5px;
 }
-#bl-launcher .bl-field > span {
+#bl-launcher .bl-field > span:not(.bl-select) {
   display: flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
   font-size: 12px;
 }
-#bl-launcher .bl-field > span .bl-icon {
+#bl-launcher .bl-field > span:not(.bl-select) .bl-icon {
   color: var(--secondary);
 }
 #bl-launcher .bl-mic-field {
@@ -348,11 +527,15 @@
   align-items: end;
   gap: 6px;
 }
-#bl-launcher .bl-projector-field select {
-  text-overflow: ellipsis;
-}
 #bl-launcher .bl-projector-field .bl-button {
   min-height: 37px;
+  padding-inline: 8px;
+}
+/* These buttons have no words: larger icons, all the same size. */
+#bl-launcher .bl-projector-field .bl-button svg.bl-icon {
+  width: 20px;
+  height: 20px;
+  flex-basis: 20px;
 }
 /* The QR code toggle while the code is on the projector. */
 #bl-launcher .bl-projector-field .bl-button[aria-pressed='true'] {
@@ -372,6 +555,26 @@
   color: var(--ink);
   background: var(--surface);
 }
+#bl-launcher .bl-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+#bl-launcher .bl-select select {
+  appearance: none;
+  padding-inline: 11px 36px;
+  text-overflow: ellipsis;
+}
+#bl-launcher .bl-select .bl-icon {
+  position: absolute;
+  inset-block-start: calc(50% - 8px);
+  inset-inline-end: 12px;
+  color: var(--secondary);
+  pointer-events: none;
+}
+#bl-launcher .bl-select select:disabled + .bl-icon {
+  opacity: 0.55;
+}
 #bl-launcher .bl-muted {
   color: var(--secondary);
   font-size: 12px;
@@ -386,7 +589,7 @@
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: 12px;
 }
-#bl-launcher[data-mode='advanced'] .bl-signal {
+#bl-launcher[data-mode='advanced'] .bl-art {
   display: none;
 }
 #bl-launcher[data-mode='advanced'] .bl-hero {
@@ -626,15 +829,14 @@
   border-color: var(--focus);
 }
 #bl-launcher .bl-log-paused:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
   #bl-launcher .bl-diagnostics[aria-busy='true'] .bl-icon {
-    animation: bl-diagnostics-spin 1s linear infinite;
+    animation: bl-spin 1s linear infinite;
   }
 }
-@keyframes bl-diagnostics-spin {
+@keyframes bl-spin {
   to {
     transform: rotate(360deg);
   }
@@ -760,11 +962,9 @@
   #bl-launcher .bl-hero-copy {
     padding: 22px 16px 10px;
   }
-  #bl-launcher .bl-signal {
-    height: 52px;
-  }
-  #bl-launcher .bl-wave {
-    inset: 0 18px;
+  #bl-launcher .bl-art {
+    width: min(100% - 32px, 240px);
+    margin: 0 auto 14px;
   }
   #bl-launcher[data-mode='advanced'] .bl-hero-copy {
     grid-template-columns: 1fr;
@@ -792,6 +992,7 @@
   }
 }
 html {
+  scroll-padding-top: 48px; /* keyboard focus stays clear of the pinned tabs */
   min-width: 300px;
   color-scheme: light;
   background: var(--surface);
@@ -804,7 +1005,39 @@ html {
 body {
   margin: 0;
 }
+.bl-leaf {
+  width: 128px;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+.bl-leaf[data-small='true'] {
+  width: 30px;
+  flex: none;
+  stroke-width: 6;
+}
+/* Its stroke does not scale with the drawing (vector-effect). */
+.bl-leaf[data-small='true'] .bl-turn {
+  stroke-width: 1.5;
+}
+.bl-turn {
+  stroke: color-mix(in srgb, var(--accent) 60%, var(--ink));
+}
+#bl-launcher .bl-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .bl-loading {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 24px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 15px;
+  text-align: center;
+  background: radial-gradient(ellipse at center, var(--soft), var(--surface) 58%);
   font:
     14px system-ui,
     sans-serif;
@@ -859,24 +1092,29 @@ body {
   color: var(--hero-danger);
   overflow-wrap: anywhere;
 }
+/* One strip under the three pickers: label, level bar, reading. */
 #bl-launcher .bl-mic-meter {
   display: grid;
-  gap: 4px;
-  margin-block: 5px;
+  grid-template-columns: fit-content(55%) minmax(0, 1fr) 6ch;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 11px;
   color: var(--secondary);
   font-size: 11px;
 }
+/* Its caption and reading sit on either side of the bar. */
 #bl-launcher .bl-meter-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
+  display: contents;
 }
 #bl-launcher .bl-meter-caption {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
+  grid-area: 1 / 1;
+  gap: 6px;
+  /* As wide as the longest usual label, so the bar keeps its place when a session starts. */
+  min-width: 190px;
+  font-size: 12px;
+  font-weight: 600;
 }
 #bl-launcher .bl-meter-caption > span {
   overflow: hidden;
@@ -886,12 +1124,9 @@ body {
 #bl-launcher .bl-meter-caption[data-warning='true'] {
   color: var(--accent);
 }
-#bl-launcher .bl-meter-caption svg.bl-icon {
-  width: 12px;
-  height: 12px;
-  flex-basis: 12px;
-}
 #bl-launcher .bl-meter-readout {
+  grid-area: 1 / 3;
+  text-align: end;
   color: var(--meter-zone, var(--secondary));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -908,15 +1143,19 @@ body {
 #bl-launcher .bl-meter-track,
 #bl-launcher .bl-meter-scale {
   position: relative;
-  margin-inline: 8px;
+  grid-column: 2;
 }
 #bl-launcher .bl-meter-track {
-  height: 6px;
+  grid-row: 1;
+  height: 8px;
   overflow: hidden;
-  --meter-segment: calc(100% / 30);
+  --meter-segment: calc(100% / 60);
 }
-#bl-launcher .bl-mic-meter[data-in-use='true'] {
-  opacity: 0.5;
+/* No levels to show: keep the row's height, without a bar that looks like silence. */
+#bl-launcher
+  .bl-mic-meter[data-measuring='false']
+  :is(.bl-meter-track, .bl-meter-scale, .bl-meter-readout) {
+  visibility: hidden;
 }
 #bl-launcher .bl-meter-track::before,
 #bl-launcher .bl-meter-fill {
@@ -961,7 +1200,7 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 10px;
 }
-#bl-launcher .bl-mic-meter[data-in-use='false'] .bl-meter-scale::before {
+#bl-launcher .bl-meter-scale::before {
   position: absolute;
   inset: -4px var(--speech-target-end) auto var(--speech-target-start);
   height: 3px;
@@ -982,17 +1221,6 @@ body {
   margin-inline: auto;
   background: currentColor;
   content: '';
-}
-#bl-launcher .bl-wave span {
-  flex: 1 1 0;
-  max-width: 4px;
-  height: 100%;
-  border-radius: 5px;
-  background: linear-gradient(var(--wave-light), var(--wave-dark));
-  transform: scaleY(max(0.03, calc(var(--wave-profile) * var(--wave-level, 0))));
-}
-#bl-launcher[data-status='live'] .bl-wave span {
-  background: linear-gradient(var(--wave-live-light), var(--wave-live-dark));
 }
 #bl-launcher .bl-firewall,
 #bl-launcher .bl-copy-row {
@@ -1061,7 +1289,7 @@ body {
   color: var(--hero-danger);
 }
 #bl-launcher .bl-services .bl-dot:is([data-service='ready'], [data-service='running']) {
-  background: var(--wave-live-dark);
+  background: var(--color-band-success);
 }
 #bl-launcher .bl-services .bl-dot[data-service='error'] {
   background: var(--hero-danger);

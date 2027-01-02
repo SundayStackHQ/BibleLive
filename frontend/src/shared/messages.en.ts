@@ -366,7 +366,6 @@ export const en = {
   'notice.alreadyPlanned': '{ref} is already in the plan',
   // Desktop launcher
   'launcher.windowTitle': 'BibleLive Launcher',
-  'launcher.brand': 'BibleLive',
   'launcher.view': 'Launcher view',
   'launcher.view.simple': 'Simple',
   'launcher.view.advanced': 'Advanced',
@@ -379,7 +378,7 @@ export const en = {
   'launcher.sessionStopped': 'Session stopped',
   'launcher.stopping': 'Stopping…',
   'launcher.starting': 'Starting…',
-  'launcher.liveElapsed': 'Live · {elapsed}',
+  'launcher.sessionTime': 'Session time',
   'launcher.serverError': 'Server error',
   'launcher.audioError': 'Audio error',
   'launcher.audioRestarting': 'Audio is restarting',
