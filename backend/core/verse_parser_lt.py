@@ -482,6 +482,17 @@ def _is_tens_ordinal(word: Token) -> bool:
     )
 
 
+def ends_mid_number(text: str) -> bool:
+    """Whether the last word is a number that one more word can still change:
+    'dvidešimt' (then 'antra' = 22) or 'šimtas' (then 'penkta' = 105), but not
+    the whole ordinal 'dvidešimta' nor digits."""
+    words = re.findall(r"[^\W_]+", fold(text))
+    hit = number_word(words[-1]) if words else None
+    return hit is not None and (
+        hit[1] == "hundred" or (hit[1] == "tens" and not _is_tens_ordinal(words[-1]))
+    )
+
+
 def read_number(w: list[Token], i: int) -> tuple[int, int] | None:
     """Read one spoken number at w[i]. Returns (value, next_index).
 

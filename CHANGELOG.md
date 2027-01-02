@@ -23,7 +23,8 @@ to the same release.
   `--early-references off` to **Extra audio arguments**.
 - A passage such as John 6:5-9 is now rarely sent as John 6:5 first: while the sentence
   stops where a range could go on, the verse waits for the next words or, unless a range was
-  announced ("nuo 5"), a short pause.
+  announced ("nuo 5"), a short pause. A short pause inside a number ("dvidešimt ... antra")
+  does not send the smaller verse either.
 - "Nuo penktos eilutės iki devintos eilutės", with "eilutės" said twice, is now read as one
   passage (5-9) instead of two verses.
 - Follow-along suggestions use the same transcriptions.

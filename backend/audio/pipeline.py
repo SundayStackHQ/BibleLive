@@ -890,6 +890,7 @@ class BibleLiveAudioProcessor:
             snapshot.utterance,
             found,
             range_may_follow=detector.range_may_follow(result, language, snapshot.paused),
+            number_may_grow=detector.number_may_grow(result, language),
             paused=snapshot.paused,
             frames=len(snapshot.frames),
         )

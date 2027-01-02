@@ -352,9 +352,8 @@ A single verse also waits while the words stop where a range could go on ("nuo 5
 so that John 6:5-9 is not sent as John 6:5 first. A range added after a complete citation
 ("13 eilutė ... 13, 14") can still be. Once the speaker has paused for 0.3 s
 (`--early-pause-s`), a number is taken as finished: the verse needs neither those next words
-nor a second pass, unless a range was already announced ("nuo 5", "5 iki"). A speaker who
-pauses inside a number ("dvidešimt ... antra") can still get the smaller verse on screen
-until the sentence ends.
+nor a second pass, unless a range was already announced ("nuo 5", "5 iki") or the number can still
+grow ("dvidešimt ... antra").
 
 The finished utterance is still transcribed and parsed as before. It sends what was not
 sent early, does not repeat what was, and sends a verse again only when it is surer of it.

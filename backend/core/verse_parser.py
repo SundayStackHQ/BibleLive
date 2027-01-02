@@ -436,6 +436,14 @@ class ReferenceParser:
             and (isinstance(toks[-3], int) or toks[-3] in self._verse_words)
         )
 
+    def number_may_grow(self, text: str) -> bool:
+        """Whether ``text``, speech still going on, stops inside a number ("dvidešimt ...").
+
+        The number so far reads as a smaller verse, pause or not, so early references
+        (``audio/early.py``) wait for the rest of it. Lithuanian only, as they are.
+        """
+        return self.language == "lt" and _lt.ends_mid_number(text)
+
     # ---- helpers ----------------------------------------------------------
     @staticmethod
     def _is_num(toks: list[Token], k: int) -> bool:

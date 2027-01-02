@@ -83,8 +83,7 @@ easy to break by accident.
    Early references (`audio/early.py`) are also sent before their utterance
    ends, through the ordinary `/api/reference`: the server treats them like any
    other, so auto-approve can show one at once. That is why a verse needs two
-   agreeing passes, or one in a pause (and Canary, in two-model mode; a pause
-   inside a number can still send a smaller verse until the final), and why a pass must never
+   agreeing passes, or one in a pause (and Canary, in two-model mode), and why a pass must never
    change a parser: finals have to be detected as if no pass had run.
    `AppState.bible_lookup` is the one live lookup — read it through
    `app_state`, never a reference captured at startup, or a switch will not

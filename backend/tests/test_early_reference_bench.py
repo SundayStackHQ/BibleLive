@@ -146,6 +146,13 @@ def test_a_pause_gets_its_own_snapshot_as_live(monkeypatch, pause_s, paused):
     assert [flag for _, _, flag in item.snapshots] == paused
 
 
+def test_the_replay_holds_a_number_cut_by_a_pause():
+    start = "Romiečiams aštuntas skyrius dvidešimt"
+    item = _utterance(f"{start} aštunta eilutė", passes=1)
+    item.snapshots.append((1.4, [FRAME] * 33, True))
+    assert [s.kind for s in _replay([item], {33: start}).sent] == ["final"]
+
+
 def test_a_verse_waiting_to_be_agreed_on_skips_the_rest():
     result = _replay([_utterance(JOHN)], {33: JOHN, 66: JOHN}, rates=(0.5, 0.1, 0.0), rest=4.0)
     assert [s.t_s for s in result.sent if s.kind == "early"] == [2.99]

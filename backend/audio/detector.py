@@ -209,6 +209,11 @@ class UtteranceDetector:
         parser = self.streaming_parsers.get(language)
         return parser is not None and parser.parser.range_may_follow(result.text or "", paused)
 
+    def number_may_grow(self, result: Transcription, language: str) -> bool:
+        """Whether a pass stops inside a number, so that its last verse is not final."""
+        parser = self.streaming_parsers.get(language)
+        return parser is not None and parser.parser.number_may_grow(result.text or "")
+
     def _parse_transcription(
         self, parser: StreamingParser, result: Transcription, now: float | None
     ) -> list[Reference] | None:

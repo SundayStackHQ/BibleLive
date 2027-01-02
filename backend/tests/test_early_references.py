@@ -110,6 +110,36 @@ def test_in_a_pause_only_an_announced_range_may_follow(text, open_):
     assert parser.range_may_follow(text, paused=True) is open_
 
 
+@pytest.mark.parametrize(
+    ("text", "grows"),
+    [
+        ("Romiečiams aštuntas skyrius dvidešimt", True),
+        ("Romiečiams aštuntas skyrius dvidešim...", True),
+        ("Jono šeštas skyrius nuo penktos iki dvidešimt", True),
+        ("Psalmė šimtas", True),
+        ("Romiečiams aštuntas skyrius dvidešimta", False),
+        ("Romiečiams aštuntas skyrius dvidešimt aštunta", False),
+        ("Romiečiams aštuntas skyrius dvidešimt eilutė", False),
+        ("Romiečiams aštuntas skyrius penkta", False),
+        ("Romiečiams 8 skyrius 20", False),
+        ("", False),
+    ],
+)
+def test_a_number_that_one_more_word_can_change(text, grows):
+    assert StreamingParser(language="lt").parser.number_may_grow(text) is grows
+
+
+def test_english_numbers_are_never_held():
+    assert StreamingParser(language="en").parser.number_may_grow("Romans 8 dvidešimt") is False
+
+
+def test_a_range_whose_end_may_still_grow_waits_too():
+    early = EarlyReferences()
+    for _ in range(3):
+        assert early.agreed(1, [_ref(5, 20)], number_may_grow=True) == []
+    assert _names(early.agreed(1, [_ref(5, 20)])) == ["John 3:5-20"]
+
+
 def test_waiting_ends_once_a_verse_is_sent_or_given_up_on():
     early = EarlyReferences()
     assert not early.waiting()
@@ -599,6 +629,15 @@ def test_an_announced_range_waits_through_a_pause(end):
     proc = _processor(_Stt([_said(f"Evangelija pagal Joną 3 skyrius {end}")]))
     proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 100), paused=True))
     assert _queued(proc) == []
+
+
+def test_a_pause_inside_a_number_does_not_send_the_smaller_verse():
+    start = "Romiečiams aštuntas skyrius dvidešimt"
+    proc = _processor(_Stt([_said(start), _said(f"{start} aštunta eilutė")]))
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 100), paused=True))
+    assert _queued(proc) == []
+    proc._process_partial(PartialSnapshot(1, "lt", tuple([VOICED] * 140), paused=True))
+    assert [name for name, _ in _queued(proc)] == ["Romans 8:28"]
 
 
 def test_a_pause_does_not_ask_the_second_model_about_the_same_audio_again():
