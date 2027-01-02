@@ -202,7 +202,7 @@ cat > "$CONTENTS/Info.plist" <<EOF
 </plist>
 EOF
 plutil -lint "$CONTENTS/Info.plist"
-# The icon (scripts/macos/make_icns.py draws it; the same artwork as the Windows icon).
+# The icon (the same artwork as the Windows icon; "npm run icons" in frontend/ draws both).
 cp "$REPO/scripts/macos/biblelive.icns" "$RES/biblelive.icns"
 # The bundle's executable is a small compiled program embedding the bundled Python
 # (scripts/macos/launcher.c): macOS attributes microphone access to the process that is the

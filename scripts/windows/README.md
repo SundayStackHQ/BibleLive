@@ -144,7 +144,8 @@ What the installer does:
   (`%LOCALAPPDATA%\BibleLive`). Default No; silent uninstall keeps them unless `/DELETEUSERDATA`.
 - `installer\Lithuanian.isl` is the official translation from jrsoftware/issrc (commit
   `4b7b877a12d90dc36fd30393035d6b8cbf70c5c7`, Files/Languages/Lithuanian.isl, unmodified, Inno Setup
-  license); it is not in the 6.x releases. `installer\make_icon.py` regenerates `biblelive.ico`.
+  license); it is not in the 6.x releases. `npm run icons` in
+  `frontend\` redraws `installer\biblelive.ico` (and the Mac icon) from `scripts\icons\app-icon.svg`.
 
 ## CI
 
