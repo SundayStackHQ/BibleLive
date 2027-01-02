@@ -107,7 +107,7 @@ export function createDemoBridge(): Bridge {
   let tab: SettingsTab = 'speech'
   let consoleFilters: { source: LogSourceFilter; level: LogLine['level'] } = {
     source: 'all',
-    level: 'DEBUG',
+    level: 'INFO',
   }
   let form = { ...defaults }
   let state = idle

@@ -687,9 +687,9 @@ def test_tail_reads_only_new_lines_and_detects_truncation(tmp_path):
     tail.read()
     lines = buffer.drain()
     assert [(line["source"], line["level"], line["text"]) for line in lines] == [
-        ("server", "INFO", "INFO:  hello"),
-        ("server", "ERROR", "CRITICAL:  goodbye"),
-        ("audio", "WARNING", "2026-11-20 17:50:15,522 - WARNING - audio - failed \ufffd"),
+        ("server", "INFO", "hello"),
+        ("server", "ERROR", "goodbye"),
+        ("audio", "WARNING", "failed \ufffd"),
         ("audio", "INFO", "other"),
     ]
     assert lines[2]["time"] == "17:50:15"
@@ -699,9 +699,134 @@ def test_tail_reads_only_new_lines_and_detects_truncation(tmp_path):
     server.rename(tmp_path / "server.old")
     server.write_bytes(b"INFO: replacement is longer than before\n")
     tail.read()
-    assert [line["text"] for line in buffer.drain()] == ["INFO: replacement is longer than before"]
+    assert [line["text"] for line in buffer.drain()] == ["replacement is longer than before"]
     tail.read()
     assert buffer.drain() == []
+
+
+def test_console_formats_audio_without_changing_files(tmp_path):
+    buffer = LogBuffer()
+    tail = LogTail(tmp_path, buffer)
+    path = tmp_path / "audio.log"
+    raw = (
+        b"2027-01-02 13:16:08,117 - INFO - audio.pipeline - Transcription (90ms): INFO: test\n"
+        b"ggml_backend_sched_split_inputs_grow: increasing split inputs capacity from 60 to 120\n"
+        b"canary kv_cache: allocated 32.6 MB (f16) (self: 1024 session x 8 layers)\n"
+        b"canary run: transcript may be incomplete\n"
+        b"ERROR: canary kv_cache: allocation failed\n"
+        b"WARNING: canary kv_cache: allocated 32.6 MB\n"
+        b"2027-01-02 13:16:09,117 - INFO - vendor - keep context\n"
+    )
+    path.write_bytes(raw)
+    tail.read()
+    rows = buffer.drain()
+    assert path.read_bytes() == raw
+    assert rows[0] == {
+        "source": "audio",
+        "time": "13:16:08",
+        "level": "INFO",
+        "text": "Transcription (90ms): INFO: test",
+    }
+    assert [row["level"] for row in rows[1:]] == [
+        "DEBUG",
+        "DEBUG",
+        "INFO",
+        "ERROR",
+        "WARNING",
+        "INFO",
+    ]
+    assert rows[-1]["text"] == "vendor - keep context"
+
+
+@pytest.mark.parametrize(
+    ("request_line", "status", "expected"),
+    [
+        ("GET /api/pipeline/status HTTP/1.1", "200 OK", "DEBUG"),
+        ("POST /api/pipeline/heartbeat HTTP/1.1", "204 No Content", "DEBUG"),
+        ("POST /api/transcript?partial=true HTTP/1.1", "200 OK", "DEBUG"),
+        ("GET /api/transcript HTTP/1.1", "200 OK", "INFO"),
+        ("GET /api/pipeline/status/other HTTP/1.1", "200 OK", "INFO"),
+        ("POST /api/transcript HTTP/1.1", "422 Unprocessable Entity", "WARNING"),
+        ("GET /api/language HTTP/1.1", "503 Service Unavailable", "ERROR"),
+        ("GET /api/pipeline/status HTTP/1.1", "500 Internal Server Error", "ERROR"),
+    ],
+)
+def test_console_classifies_access_lines(tmp_path, request_line, status, expected):
+    buffer = LogBuffer()
+    tail = LogTail(tmp_path, buffer)
+    message = f'127.0.0.1:8000 - "{request_line}" {status}'
+    server = tmp_path / "server.log"
+    raw = f"INFO:     {message}\r\n".encode()
+    server.write_bytes(raw)
+    tail.read()
+    (line,) = buffer.drain()
+    assert (line["level"], line["text"]) == (expected, message)
+    assert server.read_bytes() == raw
+
+
+def _console_rows(tmp_path, source, text):
+    buffer = LogBuffer()
+    tail = LogTail(tmp_path, buffer)
+    (tmp_path / f"{source}.log").write_text(text, encoding="utf-8")
+    tail.read()
+    return [(row["level"], row["text"]) for row in buffer.drain()]
+
+
+def test_console_hides_routine_audio_but_keeps_what_was_said_and_problems(tmp_path):
+    stamp = "2027-01-02 13:22:07,627 - "
+    lines = [
+        ("INFO", "audio.pipeline - Voice activity detected, capturing utterance...", "DEBUG"),
+        ("INFO", "audio.pipeline - Utterance ended (pause): 1.41s of audio", "DEBUG"),
+        ("INFO", "audio.pipeline - Processing utterance (47 frames)...", "DEBUG"),
+        ("INFO", "faster_whisper - Processing audio with duration 00:01.410", "DEBUG"),
+        ("INFO", "audio.capture - Audio input active: 5s captured (queue=1, dropped=0)", "DEBUG"),
+        ("INFO", "audio.metrics -   API retries: 0", "DEBUG"),
+        ("INFO", "audio.capture - Audio input active: 5s captured (queue=1, dropped=3)", "INFO"),
+        ("INFO", "audio.pipeline - Transcription (183ms): 'Voice activity detected'", "INFO"),
+        ("INFO", "audio.capture - Stopping audio capture...", "INFO"),
+        ("WARNING", "audio.metrics - slow", "WARNING"),
+    ]
+    rows = _console_rows(
+        tmp_path, "audio", "".join(f"{stamp}{level} - {text}\n" for level, text, _ in lines)
+    )
+    assert [level for level, _ in rows] == [expected for *_, expected in lines]
+    assert rows[0][1] == "Voice activity detected, capturing utterance..."
+
+
+def test_console_shows_a_crash_as_an_error(tmp_path):
+    rows = _console_rows(
+        tmp_path,
+        "server",
+        "INFO:     starting\n"
+        "Traceback (most recent call last):\n"
+        '  File "a.py", line 1, in <module>\n'
+        "KeyError: 'x'\n"
+        "\n"
+        "During handling of the above exception, another exception occurred:\n"
+        "\n"
+        "Traceback (most recent call last):\n"
+        '  File "a.py", line 2, in <module>\n'
+        "FileNotFoundError: no database\n"
+        "plain line\n"
+        "WARNING:  could not save\n"
+        "Traceback (most recent call last):\n"
+        '  File "b.py", line 1, in save\n'
+        "OSError: disk full\n"
+        "INFO:     still running\n",
+    )
+    assert [level for level, _ in rows] == [
+        "INFO",
+        *["ERROR"] * 7,
+        "INFO",
+        *["WARNING"] * 4,
+        "INFO",
+    ]
+
+
+def test_console_keeps_explicit_debug_filter(tmp_path):
+    path = tmp_path / "launcher.json"
+    path.write_text('{"console_level":"DEBUG"}', encoding="utf-8")
+    assert load_settings(path).console_level == "DEBUG"
 
 
 def test_tail_caps_entries(tmp_path):
@@ -1318,7 +1443,7 @@ def test_advanced_tab_and_console_filters_are_saved_and_restored(bridge):
     api, path, _, _ = bridge
     first = api.init()
     assert first["tab"] == "speech"
-    assert first["console"] == {"source": "all", "level": "DEBUG"}
+    assert first["console"] == {"source": "all", "level": "INFO"}
     api.set_advanced_tab("network")
     api.set_console_filters("server", "WARNING")
     api.set_advanced_tab("bogus")
@@ -1340,7 +1465,7 @@ def test_settings_without_the_new_keys_and_with_bad_values_load(tmp_path):
     path.write_text(json.dumps({"launcher_view": "advanced", "port": 8100}), encoding="utf-8")
     old = load_settings(path)
     assert old.launcher_view == "advanced"
-    assert (old.advanced_tab, old.console_source, old.console_level) == ("speech", "all", "DEBUG")
+    assert (old.advanced_tab, old.console_source, old.console_level) == ("speech", "all", "INFO")
     assert old.window_rect is None
     path.write_text(
         json.dumps(
@@ -1354,7 +1479,7 @@ def test_settings_without_the_new_keys_and_with_bad_values_load(tmp_path):
         encoding="utf-8",
     )
     bad = load_settings(path)
-    assert (bad.advanced_tab, bad.console_source, bad.console_level) == ("speech", "all", "DEBUG")
+    assert (bad.advanced_tab, bad.console_source, bad.console_level) == ("speech", "all", "INFO")
     assert bad.window_rect is None
     for broken in ([1, 2, 0, 4], [1, 2, True, 4], [1, 2, "3", 4], {"simple": [1, 2, 3, 4]}):
         path.write_text(json.dumps({"window_rect": broken}), encoding="utf-8")

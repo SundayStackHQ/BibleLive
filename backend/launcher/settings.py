@@ -93,7 +93,7 @@ class LauncherSettings:
     launcher_view: str = "simple"
     advanced_tab: str = "speech"  # the Advanced settings tab left open
     console_source: str = "all"  # Advanced console filters: source and minimum level
-    console_level: str = "DEBUG"
+    console_level: str = "INFO"
     # The window's last rectangle [x, y, width, height] in the monitors list's coordinates.
     # One for both views: switching views keeps the window where it is. Only x, y and width
     # are restored; the height always comes from fitting the page's content.
