@@ -547,6 +547,20 @@ class ReferenceParser:
         ):
             v2, k = nxt, k + 2
         elif (
+            self.language == "lt"
+            and k + 2 < len(toks)
+            and toks[k] in self._range_words
+            and toks[k] != "-"
+            and toks[k + 1] in self._verse_words
+            and isinstance(toks[k + 2], int)
+            and cast(int, toks[k + 2]) > v1
+            and not self._book_at(toks, k + 2)
+        ):
+            # Verse word said after both ends ("nuo 5 eilutės iki 9 eilutės"):
+            # postprocess has moved the second one in front of its number. Not
+            # a dash, which STT also writes between two separate verses.
+            v2, k = cast(int, toks[k + 2]), k + 3
+        elif (
             k < len(toks)
             and isinstance(toks[k], int)
             and toks[k] == v1 + 1

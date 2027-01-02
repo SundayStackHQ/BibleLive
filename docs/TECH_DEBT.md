@@ -49,13 +49,3 @@ Entry format:
   a raw `ThreadingHTTPServer` double-bind confirmed `SO_REUSEADDR` as the cause.
   Post-fix full suite: `337 passed`.
 - **Logged:** 2026-10-10
-
-### "nuo penktos eilutės iki devintos eilutės" is not read as a range
-- **Where:** `backend/core/verse_parser.py` (`ReferenceParser`, Lithuanian ranges)
-- **Problem:** With "eilutės" said after both numbers, the range is split into its two ends.
-- **Impact:** "Jono šeštas skyrius nuo penktos eilutės iki devintos eilutės" gives John 6:5
-  (high) and John 6:9 (low), so the screen shows one verse instead of 6:5-9. An early pass
-  can read 6:5-9 before the last word, and the final then replaces it with 6:5.
-- **Evidence:** Reproduced with `StreamingParser.feed` (2027-01-02); without either
-  "eilutės" the same sentence gives John 6:5-9.
-- **Logged:** 2027-01-02
