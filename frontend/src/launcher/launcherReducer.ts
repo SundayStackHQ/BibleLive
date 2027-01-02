@@ -10,6 +10,8 @@ export interface LauncherData {
   meter: PollResult['meter']
   meterError: string | null
   levels: LevelSample[]
+  /** When the running session last sent microphone levels. */
+  sessionLevelsAt: number | null
   log: LogLine[]
   logCount: number
   sessionStopped: boolean
@@ -29,12 +31,21 @@ export function initialData({ state, options }: InitResult): LauncherData {
     meter: 'off',
     meterError: null,
     levels: [],
+    sessionLevelsAt: null,
     log: [],
     logCount: 0,
     sessionStopped: false,
     audioWasRunning: state.audio === 'running',
     now: Date.now(),
   }
+}
+
+// The pipeline sends a batch every 200 ms; a gap this long means they stopped coming.
+const SESSION_LEVELS_TIMEOUT_MS = 2_000
+
+/** Whether microphone levels are arriving from the running session. */
+export function hearsSession({ sessionLevelsAt, now }: LauncherData): boolean {
+  return sessionLevelsAt !== null && now - sessionLevelsAt < SESSION_LEVELS_TIMEOUT_MS
 }
 
 export function launcherReducer(data: LauncherData, action: Action): LauncherData {
@@ -51,6 +62,12 @@ export function launcherReducer(data: LauncherData, action: Action): LauncherDat
         meter: result.meter,
         meterError: result.meter_error,
         levels: result.meter === 'on' ? appendLevels(data.levels, result.levels, now) : [],
+        sessionLevelsAt:
+          result.state.session !== 'live'
+            ? null
+            : result.levels.length
+              ? now
+              : data.sessionLevelsAt,
         log: result.log.length ? [...data.log, ...result.log].slice(-LOG_LIMIT) : data.log,
         logCount: data.logCount + result.log.length,
         sessionStopped:

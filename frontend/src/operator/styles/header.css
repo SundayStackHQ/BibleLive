@@ -26,23 +26,12 @@
   min-width: 0;
 }
 
-/* The brand mark: the product's own book glyph on an accent tile, so the bar
-   reads as a product and not a page title. */
+/* The brand mark: the product's own icon (shared/brand-mark.svg), so the bar reads as a
+   product and not a page title. */
 .operator-brand-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: var(--space-6);
   height: var(--space-6);
   flex-shrink: 0;
-  color: var(--color-text-inverse);
-  background: var(--color-primary);
-  border-radius: var(--radius-control);
-}
-
-.operator-brand-mark svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
 }
 
 .operator-title {

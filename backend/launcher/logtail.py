@@ -16,8 +16,57 @@ _LEVEL = r"DEBUG|INFO|WARN(?:ING)?|ERROR|CRITICAL|FATAL|TRACE"
 _AUDIO = re.compile(
     rf"^\d{{4}}-\d{{2}}-\d{{2}} (?P<time>\d{{2}}:\d{{2}}:\d{{2}})[,.]\d+ - (?P<level>{_LEVEL}) - "
 )
-_PREFIX = re.compile(rf"^(?P<level>{_LEVEL})(?::\s|\s+[^\s:]+:\s)")
+_PREFIX = re.compile(rf"^(?P<level>{_LEVEL})(?::\s|\s+(?=[^\s:]+:\s))")
 _HEADER = re.compile(r"^=== \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ")
+
+
+_AUDIO_LOGGER = re.compile(r"^audio(?:\.\w+)* - ")
+_ACCESS = re.compile(
+    r'^\S+ - "(?P<method>[A-Z]+) (?P<path>/[^?\s"]*)(?:\?[^"\s]*)? HTTP/[\d.]+" '
+    r"(?P<status>\d{3})\b"
+)
+_ROUTINE_REQUESTS = {
+    ("GET", "/api/pipeline/status"),
+    ("POST", "/api/pipeline/heartbeat"),
+    ("POST", "/api/transcript"),
+}
+_ALLOCATION = re.compile(
+    r"ggml_backend_sched_split_inputs_grow: increasing split inputs capacity from \d+ to \d+"
+    r"|canary kv_cache: allocated [\d.]+ MB(?: \([^)]*\))*"
+)
+# The steps around each transcription and the periodic statistics. The transcription itself,
+# and input that dropped audio, stay visible.
+_ROUTINE_AUDIO = re.compile(
+    r"audio\.metrics - "
+    r"|audio\.pipeline - (?:Voice activity detected|Utterance ended \(|Processing utterance \()"
+    r"|audio\.capture - Audio input active: .*\bdropped=0\)"
+    r"|faster_whisper - Processing audio with duration "
+)
+# Python prints an exception without a level: indented lines, then "SomeError: message".
+_TRACEBACK = re.compile(r"\s*(?:\+ )?(?:Exception Group )?Traceback \(most recent call last\):")
+_CHAINED = re.compile(
+    r"(?:During handling of the above exception|The above exception was the direct cause)\b"
+)
+
+
+def _console_level(source: str, level: str, text: str) -> str:
+    """Only reclassify routine output, never downgrade an explicit warning or error.
+
+    ``text`` still starts with the logger's name when the line has one.
+    """
+    if level in {"WARNING", "ERROR"}:
+        return level
+    if source == "audio" and (_ALLOCATION.fullmatch(text) or _ROUTINE_AUDIO.match(text)):
+        return "DEBUG"
+    if source == "server" and (request := _ACCESS.match(text)):
+        status = int(request["status"])
+        if 500 <= status < 600:
+            return "ERROR"
+        if 400 <= status < 500:
+            return "WARNING"
+        if 200 <= status < 300 and (request["method"], request["path"]) in _ROUTINE_REQUESTS:
+            return "DEBUG"
+    return level
 
 
 class LogLine(TypedDict):
@@ -61,6 +110,8 @@ class _FileTail:
         self._identity: tuple[int, int] | None = None
         self._offset = 0
         self._partial = b""
+        self._previous = "INFO"  # level of the last line
+        self._traceback: str | None = None  # level of the exception being printed
         try:
             stat = path.stat()
         except OSError:
@@ -78,6 +129,8 @@ class _FileTail:
                     self._identity = identity
                     self._offset = 0
                     self._partial = b""
+                    self._previous = "INFO"
+                    self._traceback = None
                 stream.seek(self._offset)
                 for raw in stream:
                     self._offset += len(raw)
@@ -88,7 +141,11 @@ class _FileTail:
                         self._partial = raw
                         break
                     text = _ANSI.sub("", raw.decode("utf-8", errors="replace")).rstrip("\r\n")
-                    if not text or _HEADER.match(text):
+                    if not text:
+                        continue
+                    if _HEADER.match(text):
+                        self._previous = "INFO"
+                        self._traceback = None
                         continue
                     audio = _AUDIO.match(text)
                     match = audio or _PREFIX.match(text)
@@ -99,10 +156,37 @@ class _FileTail:
                         "FATAL": "ERROR",
                         "TRACE": "DEBUG",
                     }.get(level, level)
-                    buffer.append(self._path.stem, level, text, audio["time"] if audio else None)
+                    if match:
+                        # Keep named logger context (e.g. "uvicorn.error: ...") but drop
+                        # the severity already shown in the console's level column.
+                        text = text[match.end() :].lstrip()
+                        self._traceback = None
+                    source = self._path.stem
+                    if match:
+                        level = _console_level(source, level, text)
+                    else:
+                        level = self._exception_level(text) or _console_level(source, level, text)
+                    self._previous = level
+                    if audio and source == "audio":
+                        text = _AUDIO_LOGGER.sub("", text)
+                    buffer.append(source, level, text, audio["time"] if audio else None)
         except OSError:
             # The child may have yet to create the file, or be rotating it.
             pass
+
+    def _exception_level(self, text: str) -> str | None:
+        """The level of a printed exception's line, or None for any other line.
+
+        One logged with a warning keeps that level; one on its own ended the program.
+        """
+        if _TRACEBACK.match(text) or _CHAINED.match(text):
+            if self._traceback is None:
+                self._traceback = "WARNING" if self._previous == "WARNING" else "ERROR"
+            return self._traceback
+        level = self._traceback
+        if not text[0].isspace():
+            self._traceback = None  # "SomeError: message" is the last line
+        return level
 
 
 class LogTail:

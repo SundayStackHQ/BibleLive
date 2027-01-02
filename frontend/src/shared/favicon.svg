@@ -1,0 +1,16 @@
+<!--
+The browser tab icon, also the app icon at 16 px: the shapes of scripts/icons/app-icon.svg,
+larger and without the fine detail that blurs this small. brand-mark.svg adds a waveform for
+24 and 32 px. Keep the three in step, then run "npm run icons" from frontend/.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+    <path fill="#fff" d="M0 0h256v256H0Z" />
+    <path stroke="#000" stroke-width="56" stroke-linejoin="round" transform="translate(128 128) scale(.326) translate(-514 -502) rotate(6 606 630)" d="M586 548C546 508 466 486 396 490Q366 492 366 522V706Q366 736 396 734C466 730 546 748 586 786ZM626 548C666 508 746 486 816 490Q846 492 846 522V706Q846 736 816 734C746 730 666 748 626 786Z" />
+  </mask>
+  <rect width="256" height="256" rx="56" fill="#2a241e" />
+  <g mask="url(#gap)">
+    <path fill="#f7ead4" transform="translate(128 128) scale(.326) translate(-514 -502) rotate(-7 421 391)" d="M262 250h318q70 0 70 70v142q0 70-70 70H376l-92 76v-76h-22q-70 0-70-70V320q0-70 70-70Z" />
+  </g>
+  <path fill="#f7bc62" transform="translate(128 128) scale(.326) translate(-514 -502) rotate(6 606 630)" d="M586 548C546 508 466 486 396 490Q366 492 366 522V706Q366 736 396 734C466 730 546 748 586 786ZM626 548C666 508 746 486 816 490Q846 492 846 522V706Q846 736 816 734C746 730 666 748 626 786Z" />
+</svg>

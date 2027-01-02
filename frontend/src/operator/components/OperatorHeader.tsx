@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { BookIcon, Button, SettingsIcon } from '../../components'
+import { Button, SettingsIcon } from '../../components'
+import brandMark from '../../shared/brand-mark.svg'
 import { useI18n } from '../../shared/i18nContext'
 import type { ConnectionState } from '../state/operatorHookTypes'
 
@@ -54,9 +55,7 @@ export function OperatorHeader({
   return (
     <header className="operator-header">
       <div className="operator-header-left">
-        <span className="operator-brand-mark" aria-hidden="true">
-          <BookIcon />
-        </span>
+        <img className="operator-brand-mark" src={brandMark} alt="" />
         <h1 className="operator-title">BibleLive</h1>
       </div>
 

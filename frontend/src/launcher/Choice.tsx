@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Option } from './bridge'
+import { Select } from './Select'
 
 interface Props {
   label: ReactNode
@@ -27,7 +28,7 @@ export function Choice({
   return (
     <label className="bl-field">
       <span>{label}</span>
-      <select
+      <Select
         value={optionValue(value)}
         onChange={event => onChange(choices[event.currentTarget.selectedIndex].value)}
         disabled={disabled}
@@ -40,7 +41,7 @@ export function Choice({
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   )
 }

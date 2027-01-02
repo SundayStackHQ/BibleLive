@@ -14,6 +14,8 @@ import type {
 } from './bridge'
 import { Choice } from './Choice'
 import { Icon } from './Icon'
+import { SingleLeaf } from './OpenPages'
+import { Select } from './Select'
 import { PortWarning } from './Session'
 import type { PortConflict } from './usePortCheck'
 
@@ -233,7 +235,10 @@ function SpeechModels({
   return (
     <section className="bl-speech-check bl-muted" aria-live="polite">
       {check === null || check === 'failed' ? (
-        <p>{t(check === null ? 'launcher.checkingModels' : 'launcher.modelCheckFailed')}</p>
+        <p className="bl-wait">
+          {check === null && <SingleLeaf small />}
+          {t(check === null ? 'launcher.checkingModels' : 'launcher.modelCheckFailed')}
+        </p>
       ) : (
         <>
           <ul>
@@ -425,9 +430,13 @@ export function Settings({
             </button>
             <span className="bl-muted" role="status">
               {selfTestError ??
-                (selfTestPending || selfTest.status === 'running'
-                  ? t('launcher.selfTestRunning')
-                  : selfTest.text)}
+                (selfTestPending || selfTest.status === 'running' ? (
+                  <span className="bl-wait">
+                    <SingleLeaf small /> {t('launcher.selfTestRunning')}
+                  </span>
+                ) : (
+                  selfTest.text
+                ))}
             </span>
           </div>
         </details>
@@ -443,14 +452,14 @@ export function Settings({
         <div className="bl-fields">
           <label className="bl-field">
             <span>{t('launcher.access')}</span>
-            <select
+            <Select
               value={String(form.allow_network)}
               disabled={locked}
               onChange={event => onChange('allow_network', event.currentTarget.value === 'true')}
             >
               <option value="false">{t('launcher.localOnly')}</option>
               <option value="true">{t('launcher.networkAccess')}</option>
-            </select>
+            </Select>
           </label>
           <div className="bl-field bl-port-field">
             <label className="bl-field">

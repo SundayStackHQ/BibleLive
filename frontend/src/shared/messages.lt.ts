@@ -377,7 +377,6 @@ export const lt: Record<MessageKey, MessageEntry> = {
   'notice.alreadyPlanned': '{ref} jau yra plane',
   // Desktop launcher
   'launcher.windowTitle': '„BibleLive“ paleidyklė',
-  'launcher.brand': 'BibleLive',
   'launcher.view': 'Paleidyklės režimas',
   'launcher.view.simple': 'Paprastas',
   'launcher.view.advanced': 'Išplėstinis',
@@ -390,7 +389,7 @@ export const lt: Record<MessageKey, MessageEntry> = {
   'launcher.sessionStopped': 'Sesija sustabdyta',
   'launcher.stopping': 'Stabdoma…',
   'launcher.starting': 'Paleidžiama…',
-  'launcher.liveElapsed': 'Tiesiogiai · {elapsed}',
+  'launcher.sessionTime': 'Sesijos trukmė',
   'launcher.serverError': 'Serverio klaida',
   'launcher.audioError': 'Garso apdorojimo klaida',
   'launcher.audioRestarting': 'Garso apdorojimas paleidžiamas iš naujo',

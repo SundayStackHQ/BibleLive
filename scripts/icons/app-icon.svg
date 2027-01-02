@@ -1,0 +1,41 @@
+<!--
+The app icon: what is said (the speech bubble) becomes scripture (the open book). It is a
+sibling of TranslateLive's icon: the same charcoal tile and cream bubble, in BibleLive's gold.
+After an edit run "npm run icons" from frontend/ to rebuild the .ico and .icns files.
+Smaller sizes come from frontend/src/shared: brand-mark.svg (24 and 32 px), favicon.svg (16 px).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#3b332c" />
+      <stop offset="1" stop-color="#1b1815" />
+    </linearGradient>
+    <linearGradient id="speech" x2="1" y2="1">
+      <stop stop-color="#fff6e8" />
+      <stop offset="1" stop-color="#dccbb2" />
+    </linearGradient>
+    <linearGradient id="page" x2="1" y2="1">
+      <stop stop-color="#ffd891" />
+      <stop offset="1" stop-color="#e59a3c" />
+    </linearGradient>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <path fill="#fff" d="M0 0h1024v1024H0Z" />
+      <path stroke="#000" stroke-width="40" stroke-linejoin="round" transform="rotate(6 606 630)" d="M594 540C548 502 466 486 396 494Q376 497 376 517V700Q376 720 396 718C466 712 546 730 594 770ZM618 540C664 502 746 486 816 494Q836 497 836 517V700Q836 720 816 718C746 712 666 730 618 770Z" />
+    </mask>
+  </defs>
+  <!-- The margin and corner that macOS expects around an app icon; the .ico crops it off. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)" />
+  <g transform="translate(2 6)">
+    <g mask="url(#gap)">
+      <g transform="rotate(-7 421 391)">
+        <path fill="url(#speech)" d="M262 250h318q70 0 70 70v142q0 70-70 70H376l-92 76v-76h-22q-70 0-70-70V320q0-70 70-70Z" />
+        <path fill="none" stroke="#4a3722" stroke-width="34" stroke-linecap="round" d="M283 343v20M347 320v66M411 300v106M475 320v66M539 343v20" />
+      </g>
+    </g>
+    <g transform="rotate(6 606 630)">
+      <path fill="url(#page)" d="M594 540C548 502 466 486 396 494Q376 497 376 517V700Q376 720 396 718C466 712 546 730 594 770Z" />
+      <path fill="url(#page)" d="M618 540C664 502 746 486 816 494Q836 497 836 517V700Q836 720 816 718C746 712 666 730 618 770Z" />
+      <path fill="none" stroke="#6b4415" stroke-width="18" stroke-linecap="round" d="M428 560C470 560 510 570 546 590M428 624C470 624 510 634 546 654M784 560C742 560 702 570 666 590M784 624C742 624 702 634 666 654" />
+    </g>
+  </g>
+</svg>

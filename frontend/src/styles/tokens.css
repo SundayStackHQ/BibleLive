@@ -261,7 +261,6 @@
   --color-signal: #23734d;
   --accent-text: #8b5915;
   --color-on-primary: #2d200e;
-  --color-mark-text: #30200c;
   --color-shadow-soft: #160e0a12;
   --color-shadow-overlay: #0006;
 
@@ -277,14 +276,10 @@
   --color-band-control: #fff4dc13;
   --color-band-control-border: #f8dfb54a;
   --color-band-control-hover: #fff4dc24;
-  --color-band-grid: #ffd69c14;
-  --color-band-axis: #ffd69c36;
 
-  /* Waveform */
-  --color-wave-light: #ffe5b7;
-  --color-wave-dark: #d0873c;
-  --color-wave-live-light: #e1ffda;
-  --color-wave-live-dark: #71cba0;
+  /* Open pages and loading artwork */
+  --color-mark-page-light: #ffd891;
+  --color-mark-page-dark: #e59a3c;
 
   /* Microphone level meter */
   --color-meter-green: #237347;
